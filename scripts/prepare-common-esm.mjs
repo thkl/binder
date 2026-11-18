@@ -10,10 +10,9 @@ for (const file of files) {
   const sourcePath = join(outputDirectory.pathname, file);
   const moduleFile = file.replace(/\.js$/, '.mjs');
   const source = await readFile(sourcePath, 'utf8');
-  const updatedSource = source.replace(
-    `//# sourceMappingURL=${file}.map`,
-    `//# sourceMappingURL=${moduleFile}.map`,
-  );
+  const updatedSource = source
+    .replace(/(['"])(\.{1,2}\/[^'"]+?)\.js\1/gu, '$1$2.mjs$1')
+    .replace(`//# sourceMappingURL=${file}.map`, `//# sourceMappingURL=${moduleFile}.map`);
   await writeFile(sourcePath, updatedSource);
   await rename(sourcePath, join(outputDirectory.pathname, moduleFile));
 
