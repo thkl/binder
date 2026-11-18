@@ -6,8 +6,6 @@
  * compile-time and runtime representations aligned.
  */
 import { z } from 'zod';
-export { getHttpLogTransportOptions } from './http-log-transport.js';
-export type { HttpLogTransportOptions, HttpLogTransportSettings } from './http-log-transport.js';
 
 /** Stable identifiers used to select document-format implementations. */
 export const DocumentFormatIdSchema = z

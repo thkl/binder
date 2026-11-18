@@ -3,7 +3,7 @@ import { format, transports } from 'winston';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import 'winston-daily-rotate-file';
-import { getHttpLogTransportOptions } from '@binder/common';
+import { getHttpLogTransportOptions } from '@binder/common/http-log-transport';
 import { secrets } from '@binder/common/secrets';
 
 const logDirectory = path.resolve(process.cwd(), process.env.LOG_DIR ?? 'logs');

@@ -16,6 +16,12 @@
       "import": "./dist/esm/secrets.mjs",
       "require": "./dist/secrets.js",
       "default": "./dist/esm/secrets.mjs"
+    },
+    "./http-log-transport": {
+      "types": "./dist/http-log-transport.d.ts",
+      "import": "./dist/esm/http-log-transport.mjs",
+      "require": "./dist/http-log-transport.js",
+      "default": "./dist/esm/http-log-transport.mjs"
     }
   },
   "scripts": {

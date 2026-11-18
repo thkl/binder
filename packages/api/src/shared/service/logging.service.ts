@@ -6,7 +6,7 @@ import 'winston-daily-rotate-file';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { BinderConfig, ConfigKeys } from '../config/config.keys';
-import { getHttpLogTransportOptions } from '@binder/common';
+import { getHttpLogTransportOptions } from '@binder/common/http-log-transport';
 import { secrets } from '@binder/common/secrets';
 
 export interface LogFileDescriptor {
