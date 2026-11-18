@@ -27,6 +27,30 @@ LOG_CONSOLE=true
 LOG_JSON=true
 ```
 
+## HTTP transport
+
+Set `LOG_HTTP_URL` to add Winston's HTTP transport to both the API and worker.
+The value must be an absolute HTTP or HTTPS URL, including the collector path.
+The transport sends one structured JSON POST per log entry and expects HTTP 200.
+It adds a `service` field with `api` or `worker` so both streams can use one
+collector.
+
+Authentication is selected with `LOG_HTTP_AUTH_TYPE`:
+
+- `none` sends no authentication header.
+- `token` sends `Authorization: Bearer …` using `LOG_HTTP_TOKEN`.
+- `basic` uses `LOG_HTTP_USERNAME` and `LOG_HTTP_PASSWORD`.
+
+Token and password also support the existing `_FILE` secret-file convention.
+The transport is disabled when `LOG_HTTP_URL` is empty. HTTP logging is
+additive: console and rotating-file transports continue to work as configured.
+Do not put credentials in the URL; configure them through the authentication
+variables.
+
+The worker exposes `GET /healthz` on loopback port `WORKER_HEALTH_PORT` (3001
+by default). It reports healthy after startup recovery and queue initialization
+complete, and Docker Compose polls this endpoint without publishing the port.
+
 Use a rotating-file transport with bounded size and retention. The log directory must be separate from document storage and must have appropriate filesystem permissions.
 
 The administrator-only API exposes available rotated files through `GET /api/v1/logs` and downloads through `GET /api/v1/logs/:filename`. Passing `?view=true` returns a text preview and transparently decompresses `.gz` rotations. Only validated `application-*` and `worker-*` rotated filenames are served. The Docker API and worker containers mount the same log volume so the API can list both services' files.

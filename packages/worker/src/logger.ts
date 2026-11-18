@@ -3,6 +3,8 @@ import { format, transports } from 'winston';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import 'winston-daily-rotate-file';
+import { getHttpLogTransportOptions } from '@binder/common';
+import { secrets } from '@binder/common/secrets';
 
 const logDirectory = path.resolve(process.cwd(), process.env.LOG_DIR ?? 'logs');
 const logLevel = process.env.LOG_LEVEL ?? 'info';
@@ -47,6 +49,29 @@ const logTransports: winston.transport[] = [
     format: logFormat,
   }),
 ];
+
+const httpOptions = getHttpLogTransportOptions({
+  url: process.env.LOG_HTTP_URL,
+  authType: process.env.LOG_HTTP_AUTH_TYPE,
+  token: secrets.get('LOG_HTTP_TOKEN'),
+  username: process.env.LOG_HTTP_USERNAME,
+  password: secrets.get('LOG_HTTP_PASSWORD'),
+});
+if (httpOptions) {
+  logTransports.push(
+    new transports.Http({
+      ...httpOptions,
+      level: logLevel,
+      format: format.combine(
+        format.errors({ stack: true }),
+        format.splat(),
+        format((info) => ({ ...info, service: 'worker' }))(),
+        format.timestamp(),
+        format.json(),
+      ),
+    }),
+  );
+}
 
 if (useConsole) {
   logTransports.push(new transports.Console({ level: logLevel, format: logFormat }));

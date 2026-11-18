@@ -10,6 +10,7 @@ import { sequelize } from './database.js';
 import { requestShutdown, startPipelineWorker } from './pipeline-worker.js';
 import { maintenanceScheduler } from './maintenance.js';
 import { startWorkerHeartbeat, stopWorkerHeartbeat } from './worker-heartbeat.js';
+import { startWorkerHealthServer, stopWorkerHealthServer } from './health-server.js';
 
 /**
  * Authenticates dependencies, starts worker services, and runs the processing loop.
@@ -17,6 +18,11 @@ import { startWorkerHeartbeat, stopWorkerHeartbeat } from './worker-heartbeat.js
  * @returns {Promise<void>} - Resolves when the operation completes.
  */
 async function main(): Promise<void> {
+  const healthPort = Number(process.env.WORKER_HEALTH_PORT ?? 3001);
+  if (!Number.isInteger(healthPort) || healthPort < 1 || healthPort > 65_535) {
+    throw new Error('WORKER_HEALTH_PORT must be an integer between 1 and 65535');
+  }
+  await startWorkerHealthServer(healthPort);
   await sequelize.authenticate();
   await loadRuntimeConfiguration();
   await startWorkerHeartbeat();
@@ -54,6 +60,7 @@ async function shutdown(signal: string): Promise<void> {
   requestShutdown();
   logger.info('Pipeline worker stopping', { signal });
   stopRuntimeConfigurationReload();
+  await stopWorkerHealthServer().catch(() => undefined);
   await stopWorkerHeartbeat();
   await maintenanceScheduler.stop();
   await sequelize.close();
@@ -65,7 +72,9 @@ process.once('SIGTERM', () => void shutdown('SIGTERM'));
 void main().catch((error) => {
   logger.error('Pipeline worker stopped unexpectedly', { error });
   stopRuntimeConfigurationReload();
-  void stopWorkerHeartbeat()
+  void stopWorkerHealthServer()
+    .catch(() => undefined)
+    .then(() => stopWorkerHeartbeat())
     .finally(() => maintenanceScheduler.stop())
     .finally(() => {
       void sequelize.close().finally(() => process.exit(1));

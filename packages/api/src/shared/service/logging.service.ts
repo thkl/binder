@@ -6,6 +6,8 @@ import 'winston-daily-rotate-file';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { BinderConfig, ConfigKeys } from '../config/config.keys';
+import { getHttpLogTransportOptions } from '@binder/common';
+import { secrets } from '@binder/common/secrets';
 
 export interface LogFileDescriptor {
   name: string;
@@ -64,6 +66,29 @@ export class LoggingService {
         format: logFormat,
       }),
     ];
+
+    const httpOptions = getHttpLogTransportOptions({
+      url: this.config.get<string>(ConfigKeys.LOG_HTTP_URL),
+      authType: this.config.get<string>(ConfigKeys.LOG_HTTP_AUTH_TYPE),
+      token: secrets.get(ConfigKeys.LOG_HTTP_TOKEN),
+      username: this.config.get<string>(ConfigKeys.LOG_HTTP_USERNAME),
+      password: secrets.get(ConfigKeys.LOG_HTTP_PASSWORD),
+    });
+    if (httpOptions) {
+      transports.push(
+        new winston.transports.Http({
+          ...httpOptions,
+          level: logLevel,
+          format: winston.format.combine(
+            winston.format.errors({ stack: true }),
+            winston.format.splat(),
+            winston.format((info) => ({ ...info, service: 'api' }))(),
+            winston.format.timestamp(),
+            winston.format.json(),
+          ),
+        }),
+      );
+    }
 
     if (useConsole) {
       transports.push(

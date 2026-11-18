@@ -20,6 +20,7 @@ import { matchDocumentIssuer } from './issuer-matcher.js';
 import { MalwareDetectedError, scanDocument } from './malware-scanner.js';
 import { importEmailMessages } from './email-importer.js';
 import { isRecoveryActive, setRecoveryActive } from './recovery-state.js';
+import { markWorkerHealthReady } from './health-server.js';
 export interface ClaimedJob {
   /** Unique queue row identifier used to finish or retry the claimed work. */
   jobUuid: string;
@@ -62,6 +63,7 @@ export async function startPipelineWorker(): Promise<void> {
     await reconcileUploadedDocuments();
     await logQueueStatus();
   }
+  markWorkerHealthReady();
   let last = Date.now();
   while (!stopping) {
     try {
