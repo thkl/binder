@@ -119,6 +119,13 @@ export async function loadRuntimeConfiguration(): Promise<boolean> {
     'logging.http.token',
     'logging.http.username',
     'logging.http.password',
+    'logging.http.mode',
+    'logging.http.worker.enabled',
+    'logging.http.worker.url',
+    'logging.http.worker.authType',
+    'logging.http.worker.token',
+    'logging.http.worker.username',
+    'logging.http.worker.password',
   ];
   const settings = await ApplicationSetting.findAll({ where: { key: { [Op.in]: keys } } });
   const fingerprint = settings
@@ -131,8 +138,7 @@ export async function loadRuntimeConfiguration(): Promise<boolean> {
   if (runtimeConfigurationFingerprint === fingerprint) return false;
 
   const values = new Map(settings.map((setting) => [setting.key, setting]));
-  const httpLogsEnabled = readSettingBoolean(values, 'logging.http.enabled', false);
-  const httpAuthType = values.get('logging.http.authType')?.value ?? 'none';
+  const httpMode = values.get('logging.http.mode')?.value ?? 'shared';
   const readHttpSecret = (key: string): string | undefined => {
     const setting = values.get(key);
     if (!setting) return undefined;
@@ -145,7 +151,15 @@ export async function loadRuntimeConfiguration(): Promise<boolean> {
     return setting.value;
   };
   try {
-    const httpUrl = httpLogsEnabled ? values.get('logging.http.url')?.value : undefined;
+    if (httpMode !== 'shared' && httpMode !== 'separate') {
+      throw new Error('HTTP log routing must be shared or separate');
+    }
+    const sharedHttpSettings = httpMode === 'shared';
+    const httpPrefix = sharedHttpSettings ? 'logging.http' : 'logging.http.worker';
+    const enabledKey = sharedHttpSettings ? 'logging.http.enabled' : `${httpPrefix}.enabled`;
+    const httpLogsEnabled = readSettingBoolean(values, enabledKey, false);
+    const httpAuthType = values.get(`${httpPrefix}.authType`)?.value ?? 'none';
+    const httpUrl = httpLogsEnabled ? values.get(`${httpPrefix}.url`)?.value : undefined;
     if (httpLogsEnabled && !httpUrl?.trim()) {
       throw new Error('HTTP log collector URL is required when log forwarding is enabled');
     }
@@ -154,15 +168,15 @@ export async function loadRuntimeConfiguration(): Promise<boolean> {
       authType: httpAuthType,
       token:
         httpLogsEnabled && httpAuthType === 'token'
-          ? readHttpSecret('logging.http.token')
+          ? readHttpSecret(`${httpPrefix}.token`)
           : undefined,
       username:
         httpLogsEnabled && httpAuthType === 'basic'
-          ? values.get('logging.http.username')?.value
+          ? values.get(`${httpPrefix}.username`)?.value
           : undefined,
       password:
         httpLogsEnabled && httpAuthType === 'basic'
-          ? readHttpSecret('logging.http.password')
+          ? readHttpSecret(`${httpPrefix}.password`)
           : undefined,
     });
   } catch (error) {

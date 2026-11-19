@@ -1541,6 +1541,8 @@ export const SettingsMapItemSchema = z.object({
   required: z.boolean().optional(),
   requiredIf: z.string().trim().min(1).max(255).optional(),
   requiredIfValue: SettingValueSchema.optional(),
+  visibleIf: z.string().trim().min(1).max(255).optional(),
+  visibleIfValue: SettingValueSchema.optional(),
   pattern: z.string().max(1000).optional(),
   patternMessage: z.string().max(500).optional(),
   options: z.array(z.string().trim().min(1).max(100)).max(50).optional(),

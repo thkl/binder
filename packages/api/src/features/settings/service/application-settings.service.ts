@@ -73,10 +73,14 @@ export class ApplicationSettingsService {
       }
       if (isEncrypted) {
         if (value !== SECRET_STRIPPED_VALUE) {
-          // Do not change Values that are ****
-          // Encrypt the value
-          const { encrypted, iv } = this.encryptionService.encrypt(value);
-          await this.appSettingsStore.createOrUpdate(key, encrypted, true, iv, description);
+          if (key.startsWith('logging.http.') && value.length === 0) {
+            await this.appSettingsStore.deleteByKey(key);
+          } else {
+            // Do not change Values that are ****
+            // Encrypt the value
+            const { encrypted, iv } = this.encryptionService.encrypt(value);
+            await this.appSettingsStore.createOrUpdate(key, encrypted, true, iv, description);
+          }
         }
       } else {
         // Store as plain text
@@ -119,14 +123,25 @@ export class ApplicationSettingsService {
       const result: ApplicationSettingsData[] = [];
 
       for (const setting of settingData) {
+        let value = setting.isEncrypted ? SECRET_STRIPPED_VALUE : setting.value;
+        if (
+          setting.isEncrypted &&
+          setting.key.startsWith('logging.http.') &&
+          setting.valueIv
+        ) {
+          try {
+            if (!this.encryptionService.decrypt(setting.value, setting.valueIv).trim()) value = '';
+          } catch {
+            // Keep masking secrets that cannot be decrypted with the current key.
+          }
+        }
         const st: ApplicationSettingsData = {
           key: setting.key,
           isEncrypted: setting.isEncrypted,
           description: setting.description,
-          // Encrypted values are intentionally never decrypted for the settings
-          // overview. The client only needs the masked value and this also
-          // keeps stale legacy ciphertext from breaking settings reads.
-          value: setting.isEncrypted ? SECRET_STRIPPED_VALUE : setting.value,
+          // Secret values remain masked. HTTP log secrets are only checked for
+          // emptiness so the UI can validate required authentication fields.
+          value,
         };
         result.push(st);
       }

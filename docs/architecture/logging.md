@@ -30,16 +30,18 @@ LOG_JSON=true
 ## HTTP transport
 
 Administrators can configure HTTP log forwarding in **Settings → Logging**.
-The collector URL must be an absolute HTTP or HTTPS URL, including the
-collector path. Winston sends structured JSON POST requests and adds a `service`
-field with `api` or `worker` so both streams can use one collector.
+Choose a shared endpoint for both services or separate endpoints for the API and
+worker. Each service can be disabled independently in separate mode. Collector
+URLs must be absolute HTTP or HTTPS URLs, including the collector path. Winston
+sends structured JSON POST requests and adds a `service` field with `api` or
+`worker`.
 
 Authentication can be disabled, configured with a bearer token, or configured
-with a username and password. Tokens and passwords are encrypted in the settings
-database and masked in the settings UI. The API applies changes when settings
-are saved; the worker reloads them from the database within 10 seconds. HTTP
-forwarding is disabled by default and does not replace console or rotating-file
-logging. Do not put credentials in the collector URL.
+with a username and password for each endpoint. Tokens and passwords are
+encrypted in the settings database and masked in the settings UI. The API applies
+changes when settings are saved; the worker reloads them from the database
+within 10 seconds. HTTP forwarding is disabled by default and does not replace
+console or rotating-file logging. Do not put credentials in the collector URL.
 
 The worker exposes `GET /healthz` on loopback port `WORKER_HEALTH_PORT` (3001
 by default). It reports healthy after startup recovery and queue initialization

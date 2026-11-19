@@ -102,10 +102,16 @@ export class LoggingService {
       'logging.http.token',
       'logging.http.username',
       'logging.http.password',
+      'logging.http.mode',
+      'logging.http.api.enabled',
+      'logging.http.api.url',
+      'logging.http.api.authType',
+      'logging.http.api.token',
+      'logging.http.api.username',
+      'logging.http.api.password',
     ];
     const settings = await ApplicationSetting.findAll({ where: { key: keys } });
     const values = new Map(settings.map((setting) => [setting.key, setting]));
-    const enabled = values.get('logging.http.enabled')?.value.toLowerCase() === 'true';
     const read = (key: string): string => {
       const setting = values.get(key);
       if (setting?.isEncrypted) {
@@ -116,17 +122,25 @@ export class LoggingService {
       }
       return setting?.value ?? '';
     };
-    const authType = read('logging.http.authType');
-    const url = enabled ? read('logging.http.url') : undefined;
+    const mode = read('logging.http.mode') || 'shared';
+    if (mode !== 'shared' && mode !== 'separate') {
+      throw new Error('HTTP log routing must be shared or separate');
+    }
+    const isShared = mode === 'shared';
+    const prefix = isShared ? 'logging.http' : 'logging.http.api';
+    const enabledKey = isShared ? 'logging.http.enabled' : `${prefix}.enabled`;
+    const enabled = read(enabledKey).toLowerCase() === 'true';
+    const authType = read(`${prefix}.authType`) || 'none';
+    const url = enabled ? read(`${prefix}.url`) : undefined;
     if (enabled && !url?.trim()) {
       throw new Error('HTTP log collector URL is required when log forwarding is enabled');
     }
     const options = getHttpLogTransportOptions({
       url,
       authType,
-      token: enabled && authType === 'token' ? read('logging.http.token') : undefined,
-      username: enabled && authType === 'basic' ? read('logging.http.username') : undefined,
-      password: enabled && authType === 'basic' ? read('logging.http.password') : undefined,
+      token: enabled && authType === 'token' ? read(`${prefix}.token`) : undefined,
+      username: enabled && authType === 'basic' ? read(`${prefix}.username`) : undefined,
+      password: enabled && authType === 'basic' ? read(`${prefix}.password`) : undefined,
     });
 
     const nextTransport = options

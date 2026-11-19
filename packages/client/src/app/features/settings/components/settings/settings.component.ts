@@ -61,7 +61,11 @@ export class SettingsComponent implements OnInit {
   readonly activeSectionLabel = computed(() => this.sectionLabel(this.activeSection()));
   readonly activeItems = computed(() => {
     const response = this.settingsService.settings();
-    return response?.template.items.filter((item) => item.section === this.activeSection()) ?? [];
+    return (
+      response?.template.items.filter(
+        (item) => item.section === this.activeSection() && this.isVisible(item),
+      ) ?? []
+    );
   });
 
   ngOnInit(): void {
@@ -146,17 +150,40 @@ export class SettingsComponent implements OnInit {
     if (item.required) return true;
 
     const values = this.values();
-    const loggingEnabled =
-      values['logging.http.enabled'] === true || values['logging.http.enabled'] === 'true';
-    const authType = values['logging.http.authType'];
-    if (item.key === 'logging.http.url') return loggingEnabled;
-    if (item.key === 'logging.http.token') return loggingEnabled && authType === 'token';
-    if (item.key === 'logging.http.username' || item.key === 'logging.http.password') {
-      return loggingEnabled && authType === 'basic';
+    const mode = values['logging.http.mode'] ?? 'shared';
+    const loggingPrefix = item.key.startsWith('logging.http.api.')
+      ? 'logging.http.api'
+      : item.key.startsWith('logging.http.worker.')
+        ? 'logging.http.worker'
+        : item.key.startsWith('logging.http.')
+          ? 'logging.http'
+          : undefined;
+    if (loggingPrefix) {
+      const isSharedField = loggingPrefix === 'logging.http';
+      if ((mode === 'shared') !== isSharedField) return false;
+
+      const enabledKey = isSharedField ? 'logging.http.enabled' : `${loggingPrefix}.enabled`;
+      const authTypeKey = isSharedField ? 'logging.http.authType' : `${loggingPrefix}.authType`;
+      const enabled = values[enabledKey] === true || values[enabledKey] === 'true';
+      const authType = values[authTypeKey];
+      if (item.key === `${loggingPrefix}.url`) return enabled;
+      if (item.key === `${loggingPrefix}.token`) return enabled && authType === 'token';
+      if (
+        item.key === `${loggingPrefix}.username` ||
+        item.key === `${loggingPrefix}.password`
+      ) {
+        return enabled && authType === 'basic';
+      }
     }
 
     if (!item.requiredIf) return false;
     return String(values[item.requiredIf] ?? '') === String(item.requiredIfValue ?? '');
+  }
+
+  private isVisible(item: SettingsMapItem): boolean {
+    if (!item.visibleIf) return true;
+    const values = this.values();
+    return String(values[item.visibleIf] ?? '') === String(item.visibleIfValue ?? '');
   }
 
   description(item: SettingsMapItem): string {
