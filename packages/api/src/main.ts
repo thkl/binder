@@ -125,6 +125,11 @@ async function bootstrap(): Promise<void> {
   logger.log('Initialization is done. Start App');
   await app.get(DatabaseConnectionService).start();
   await app.get(DatabaseMigrationService).waitUntilInitialized();
+  await loggingService.refreshHttpTransport().catch((error: unknown) => {
+    logger.warn(
+      `Unable to load HTTP log transport settings: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  });
   await app.listen(Number(nestConfigService.get<string>(ConfigKeys.API_PORT) ?? 3000));
 
   void app

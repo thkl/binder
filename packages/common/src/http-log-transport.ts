@@ -25,16 +25,16 @@ export function getHttpLogTransportOptions(
   try {
     url = new URL(address);
   } catch {
-    throw new Error('LOG_HTTP_URL must be an absolute HTTP or HTTPS URL');
+    throw new Error('HTTP log collector URL must be an absolute HTTP or HTTPS URL');
   }
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('LOG_HTTP_URL must use HTTP or HTTPS');
+    throw new Error('HTTP log collector URL must use HTTP or HTTPS');
   }
   if (url.username || url.password) {
-    throw new Error('Credentials must use LOG_HTTP_AUTH_TYPE and its matching variables');
+    throw new Error('Credentials must be configured in the HTTP log authentication settings');
   }
-  if (url.hash) throw new Error('LOG_HTTP_URL must not include a fragment');
+  if (url.hash) throw new Error('HTTP log collector URL must not include a fragment');
 
   const options: HttpLogTransportOptions = {
     host: url.hostname,
@@ -49,7 +49,7 @@ export function getHttpLogTransportOptions(
       break;
     case 'token': {
       const token = settings.token?.trim();
-      if (!token) throw new Error('LOG_HTTP_TOKEN is required when LOG_HTTP_AUTH_TYPE=token');
+      if (!token) throw new Error('A bearer token is required for HTTP log authentication');
       options.auth = { bearer: token };
       break;
     }
@@ -57,15 +57,13 @@ export function getHttpLogTransportOptions(
       const username = settings.username?.trim();
       const password = settings.password;
       if (!username || !password) {
-        throw new Error(
-          'LOG_HTTP_USERNAME and LOG_HTTP_PASSWORD are required when LOG_HTTP_AUTH_TYPE=basic',
-        );
+        throw new Error('A username and password are required for HTTP log basic authentication');
       }
       options.auth = { username, password };
       break;
     }
     default:
-      throw new Error('LOG_HTTP_AUTH_TYPE must be none, token, or basic');
+      throw new Error('HTTP log authentication must be none, token, or basic');
   }
 
   return options;

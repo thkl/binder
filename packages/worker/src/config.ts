@@ -3,7 +3,7 @@ import { hostname } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { Op } from 'sequelize';
 import { AiProviderProfile, ApplicationSetting } from './models.js';
-import { logger } from './logger.js';
+import { configureHttpLogTransport, logger } from './logger.js';
 import { secrets } from '@binder/common/secrets';
 
 export interface WorkerConfig {
@@ -113,15 +113,64 @@ export async function loadRuntimeConfiguration(): Promise<boolean> {
     'ai.embeddingProviderUuid',
     'embeddings.provider',
     'embeddings.apiKey',
+    'logging.http.enabled',
+    'logging.http.url',
+    'logging.http.authType',
+    'logging.http.token',
+    'logging.http.username',
+    'logging.http.password',
   ];
   const settings = await ApplicationSetting.findAll({ where: { key: { [Op.in]: keys } } });
   const fingerprint = settings
-    .map((setting) => `${setting.key}:${setting.value}:${setting.valueIv ?? ''}`)
+    .map(
+      (setting) =>
+        `${setting.key}:${setting.value}:${setting.valueIv ?? ''}:${setting.isEncrypted}`,
+    )
     .sort()
     .join('|');
   if (runtimeConfigurationFingerprint === fingerprint) return false;
 
   const values = new Map(settings.map((setting) => [setting.key, setting]));
+  const httpLogsEnabled = readSettingBoolean(values, 'logging.http.enabled', false);
+  const httpAuthType = values.get('logging.http.authType')?.value ?? 'none';
+  const readHttpSecret = (key: string): string | undefined => {
+    const setting = values.get(key);
+    if (!setting) return undefined;
+    if (setting.isEncrypted) {
+      if (!setting.valueIv) {
+        throw new Error(`Encrypted setting ${key} has no initialization vector`);
+      }
+      return decryptSettingSecret(setting.value, setting.valueIv);
+    }
+    return setting.value;
+  };
+  try {
+    const httpUrl = httpLogsEnabled ? values.get('logging.http.url')?.value : undefined;
+    if (httpLogsEnabled && !httpUrl?.trim()) {
+      throw new Error('HTTP log collector URL is required when log forwarding is enabled');
+    }
+    configureHttpLogTransport({
+      url: httpUrl,
+      authType: httpAuthType,
+      token:
+        httpLogsEnabled && httpAuthType === 'token'
+          ? readHttpSecret('logging.http.token')
+          : undefined,
+      username:
+        httpLogsEnabled && httpAuthType === 'basic'
+          ? values.get('logging.http.username')?.value
+          : undefined,
+      password:
+        httpLogsEnabled && httpAuthType === 'basic'
+          ? readHttpSecret('logging.http.password')
+          : undefined,
+    });
+  } catch (error) {
+    logger.warn('Unable to apply HTTP log transport settings', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
   const appRoot = process.env.APP_ROOT_PATH ?? process.cwd();
   const storage = values.get('documents.storageRoot')?.value ?? join(appRoot, 'storage');
   config.storageRoot = isAbsolute(storage) ? storage : resolve(appRoot, storage);

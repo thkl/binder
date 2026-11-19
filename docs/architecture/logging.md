@@ -29,23 +29,17 @@ LOG_JSON=true
 
 ## HTTP transport
 
-Set `LOG_HTTP_URL` to add Winston's HTTP transport to both the API and worker.
-The value must be an absolute HTTP or HTTPS URL, including the collector path.
-The transport sends one structured JSON POST per log entry and expects HTTP 200.
-It adds a `service` field with `api` or `worker` so both streams can use one
-collector.
+Administrators can configure HTTP log forwarding in **Settings → Logging**.
+The collector URL must be an absolute HTTP or HTTPS URL, including the
+collector path. Winston sends structured JSON POST requests and adds a `service`
+field with `api` or `worker` so both streams can use one collector.
 
-Authentication is selected with `LOG_HTTP_AUTH_TYPE`:
-
-- `none` sends no authentication header.
-- `token` sends `Authorization: Bearer …` using `LOG_HTTP_TOKEN`.
-- `basic` uses `LOG_HTTP_USERNAME` and `LOG_HTTP_PASSWORD`.
-
-Token and password also support the existing `_FILE` secret-file convention.
-The transport is disabled when `LOG_HTTP_URL` is empty. HTTP logging is
-additive: console and rotating-file transports continue to work as configured.
-Do not put credentials in the URL; configure them through the authentication
-variables.
+Authentication can be disabled, configured with a bearer token, or configured
+with a username and password. Tokens and passwords are encrypted in the settings
+database and masked in the settings UI. The API applies changes when settings
+are saved; the worker reloads them from the database within 10 seconds. HTTP
+forwarding is disabled by default and does not replace console or rotating-file
+logging. Do not put credentials in the collector URL.
 
 The worker exposes `GET /healthz` on loopback port `WORKER_HEALTH_PORT` (3001
 by default). It reports healthy after startup recovery and queue initialization

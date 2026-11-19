@@ -15,13 +15,17 @@ import { CurrentUser, ScopedUser } from '../../authentication/decorators/current
 import { Scopes } from '../../../shared/decorators/scope.decorator';
 import { SetApplicationSettingDto } from '../models/dto/settings.dto';
 import { AuthenticationGuard } from '../../authentication/guards/authentication.guard';
+import { LoggingService } from '../../../shared/service/logging.service';
 
 @Controller('settings')
 @UseGuards(AuthenticationGuard, ScopeGuard, RolesGuard)
 export class SettingsController {
   private readonly logger = new BinderLogger(SettingsController.name);
 
-  constructor(private readonly settingsService: ApplicationSettingsService) {}
+  constructor(
+    private readonly settingsService: ApplicationSettingsService,
+    private readonly loggingService: LoggingService,
+  ) {}
 
   @Get('')
   @Roles('admin') // Restrict to admins only
@@ -40,6 +44,7 @@ export class SettingsController {
   async createNewSettingsItem(@Body() body: SetApplicationSettingDto): Promise<{ data: null }> {
     const input = SetApplicationSettingInputSchema.parse(body);
     await this.settingsService.set(input.key, input.value, input.isEncrypted, input.description);
+    await this.refreshHttpLogging();
     return { data: null };
   }
 
@@ -60,8 +65,19 @@ export class SettingsController {
         ),
       ),
     );
+    await this.refreshHttpLogging();
 
     const allSettings = await this.settingsService.getAll();
     return { data: ApplicationSettingsResponseSchema.parse(allSettings) };
+  }
+
+  private async refreshHttpLogging(): Promise<void> {
+    try {
+      await this.loggingService.refreshHttpTransport();
+    } catch (error) {
+      this.logger.warn(
+        `Unable to apply HTTP log transport settings: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }

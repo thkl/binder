@@ -150,7 +150,7 @@
                     <label class="text-field">
                       <span class="field-label"
                         ><strong>{{ itemLabel(item) }}</strong>
-                        @if (item.required) {
+                        @if (isRequired(item)) {
                           <em>{{ 'settings.required' | t }}</em>
                         }
                       </span>
@@ -174,7 +174,7 @@
                       } @else if (item.type === 'metadata') {
                         <select
                           [value]="stringValue(item)"
-                          [required]="item.required ?? false"
+                          [required]="isRequired(item)"
                           (change)="updateText(item, $event)"
                         >
                           @if (metadataValueIsMissing(item)) {
@@ -227,14 +227,14 @@
                       } @else if (item.type === 'textarea') {
                         <textarea
                           [value]="stringValue(item)"
-                          [required]="item.required ?? false"
+                          [required]="isRequired(item)"
                           (input)="updateText(item, $event)"
                         ></textarea>
                       } @else {
                         <input
                           [type]="item.type"
                           [value]="stringValue(item)"
-                          [required]="item.required ?? false"
+                          [required]="isRequired(item)"
                           [attr.pattern]="item.pattern || null"
                           (input)="updateText(item, $event)"
                         />

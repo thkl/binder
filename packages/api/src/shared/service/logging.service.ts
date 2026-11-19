@@ -7,7 +7,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { BinderConfig, ConfigKeys } from '../config/config.keys';
 import { getHttpLogTransportOptions } from '@binder/common/http-log-transport';
-import { secrets } from '@binder/common/secrets';
+import { ApplicationSetting } from '../../features/settings/models/settings.model';
+import { EncryptionService } from '../util/encryption.service';
 
 export interface LogFileDescriptor {
   name: string;
@@ -23,7 +24,13 @@ const LOG_FILE_PATTERN = /^(application|worker)(-error)?-\d{4}-\d{2}-\d{2}\.log(
 
 @Injectable()
 export class LoggingService {
-  constructor(private readonly config: ConfigService<BinderConfig>) {}
+  private loggerInstance?: winston.Logger;
+  private httpTransport?: winston.transport;
+
+  constructor(
+    private readonly config: ConfigService<BinderConfig>,
+    private readonly encryption: EncryptionService,
+  ) {}
 
   initializeLogging(): LoggerService {
     const logDir = this.getLogDirectory();
@@ -67,29 +74,6 @@ export class LoggingService {
       }),
     ];
 
-    const httpOptions = getHttpLogTransportOptions({
-      url: this.config.get<string>(ConfigKeys.LOG_HTTP_URL),
-      authType: this.config.get<string>(ConfigKeys.LOG_HTTP_AUTH_TYPE),
-      token: secrets.get(ConfigKeys.LOG_HTTP_TOKEN),
-      username: this.config.get<string>(ConfigKeys.LOG_HTTP_USERNAME),
-      password: secrets.get(ConfigKeys.LOG_HTTP_PASSWORD),
-    });
-    if (httpOptions) {
-      transports.push(
-        new winston.transports.Http({
-          ...httpOptions,
-          level: logLevel,
-          format: winston.format.combine(
-            winston.format.errors({ stack: true }),
-            winston.format.splat(),
-            winston.format((info) => ({ ...info, service: 'api' }))(),
-            winston.format.timestamp(),
-            winston.format.json(),
-          ),
-        }),
-      );
-    }
-
     if (useConsole) {
       transports.push(
         new winston.transports.Console({
@@ -99,10 +83,72 @@ export class LoggingService {
       );
     }
 
-    return WinstonModule.createLogger({
+    const loggerInstance = winston.createLogger({
       level: logLevel,
       transports,
     });
+    this.loggerInstance = loggerInstance;
+    return WinstonModule.createLogger({ instance: loggerInstance });
+  }
+
+  /** Loads the shared HTTP log sink settings from the configuration database. */
+  async refreshHttpTransport(): Promise<void> {
+    if (!this.loggerInstance) return;
+
+    const keys = [
+      'logging.http.enabled',
+      'logging.http.url',
+      'logging.http.authType',
+      'logging.http.token',
+      'logging.http.username',
+      'logging.http.password',
+    ];
+    const settings = await ApplicationSetting.findAll({ where: { key: keys } });
+    const values = new Map(settings.map((setting) => [setting.key, setting]));
+    const enabled = values.get('logging.http.enabled')?.value.toLowerCase() === 'true';
+    const read = (key: string): string => {
+      const setting = values.get(key);
+      if (setting?.isEncrypted) {
+        if (!setting.valueIv) {
+          throw new Error(`Encrypted setting ${key} has no initialization vector`);
+        }
+        return this.encryption.decrypt(setting.value, setting.valueIv);
+      }
+      return setting?.value ?? '';
+    };
+    const authType = read('logging.http.authType');
+    const url = enabled ? read('logging.http.url') : undefined;
+    if (enabled && !url?.trim()) {
+      throw new Error('HTTP log collector URL is required when log forwarding is enabled');
+    }
+    const options = getHttpLogTransportOptions({
+      url,
+      authType,
+      token: enabled && authType === 'token' ? read('logging.http.token') : undefined,
+      username: enabled && authType === 'basic' ? read('logging.http.username') : undefined,
+      password: enabled && authType === 'basic' ? read('logging.http.password') : undefined,
+    });
+
+    const nextTransport = options
+      ? new winston.transports.Http({
+          ...options,
+          level: this.loggerInstance.level,
+          format: winston.format.combine(
+            winston.format.errors({ stack: true }),
+            winston.format.splat(),
+            winston.format((info) => ({ ...info, service: 'api' }))(),
+            winston.format.timestamp(),
+            winston.format.json(),
+          ),
+        })
+      : undefined;
+
+    if (this.httpTransport) {
+      this.loggerInstance.remove(this.httpTransport);
+      this.httpTransport.close?.();
+    }
+    if (nextTransport) this.loggerInstance.add(nextTransport);
+    this.httpTransport = nextTransport;
   }
 
   getLogs(): string[] {

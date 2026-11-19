@@ -142,6 +142,23 @@ export class SettingsComponent implements OnInit {
     return value === true || value === 'true';
   }
 
+  isRequired(item: SettingsMapItem): boolean {
+    if (item.required) return true;
+
+    const values = this.values();
+    const loggingEnabled =
+      values['logging.http.enabled'] === true || values['logging.http.enabled'] === 'true';
+    const authType = values['logging.http.authType'];
+    if (item.key === 'logging.http.url') return loggingEnabled;
+    if (item.key === 'logging.http.token') return loggingEnabled && authType === 'token';
+    if (item.key === 'logging.http.username' || item.key === 'logging.http.password') {
+      return loggingEnabled && authType === 'basic';
+    }
+
+    if (!item.requiredIf) return false;
+    return String(values[item.requiredIf] ?? '') === String(item.requiredIfValue ?? '');
+  }
+
   description(item: SettingsMapItem): string {
     const key = `setting.${item.key}.description`;
     const translated = this.i18n.t(key);
