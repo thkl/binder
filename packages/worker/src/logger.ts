@@ -32,34 +32,61 @@ const logFormat =
 
 fs.mkdirSync(logDirectory, { recursive: true });
 
-const logTransports: winston.transport[] = [
-  new transports.DailyRotateFile({
-    filename: path.join(logDirectory, 'worker-%DATE%.log'),
-    datePattern: 'YYYY-MM-DD',
-    zippedArchive: true,
-    maxSize,
-    maxFiles,
-    format: logFormat,
-  }),
-  new transports.DailyRotateFile({
-    level: 'error',
-    filename: path.join(logDirectory, 'worker-error-%DATE%.log'),
-    datePattern: 'YYYY-MM-DD',
-    zippedArchive: true,
-    maxSize,
-    maxFiles,
-    format: logFormat,
-  }),
+const fileTransports = [
+  {
+    name: 'worker',
+    transport: new transports.DailyRotateFile({
+      filename: path.join(logDirectory, 'worker-%DATE%.log'),
+      datePattern: 'YYYY-MM-DD',
+      zippedArchive: true,
+      maxSize,
+      maxFiles,
+      format: logFormat,
+    }),
+  },
+  {
+    name: 'worker-error',
+    transport: new transports.DailyRotateFile({
+      level: 'error',
+      filename: path.join(logDirectory, 'worker-error-%DATE%.log'),
+      datePattern: 'YYYY-MM-DD',
+      zippedArchive: true,
+      maxSize,
+      maxFiles,
+      format: logFormat,
+    }),
+  },
 ];
+const logTransports: winston.transport[] = fileTransports.map(({ transport }) => transport);
+let consoleTransport: winston.transport | undefined;
 
 if (useConsole) {
-  logTransports.push(new transports.Console({ level: logLevel, format: logFormat }));
+  consoleTransport = new transports.Console({ level: logLevel, format: logFormat });
+  logTransports.push(consoleTransport);
 }
 
 export const logger = winston.createLogger({
   level: logLevel,
   transports: logTransports,
 });
+
+for (const { name, transport } of fileTransports) {
+  let errorReported = false;
+  const onFileError = (error: Error): void => {
+    transport.silent = true;
+    if (errorReported) return;
+    errorReported = true;
+    process.stderr.write(
+      `${new Date().toISOString()} | error | [worker logging] ${name} file transport failed: ${error.message}\n`,
+    );
+    if (!consoleTransport) {
+      consoleTransport = new transports.Console({ level: logLevel, format: logFormat });
+      logger.add(consoleTransport);
+    }
+  };
+  transport.on('error', onFileError);
+  transport.logStream.on('error', onFileError);
+}
 
 let httpTransport: winston.transport | undefined;
 
