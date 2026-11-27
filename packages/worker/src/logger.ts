@@ -8,6 +8,80 @@ import {
   type HttpLogTransportSettings,
 } from '@binder/common/http-log-transport';
 
+const FILE_TRANSPORT_RETRY_MS = 30_000;
+
+type RotatingFileTransport = winston.transport & { logStream: NodeJS.WritableStream };
+
+function monitorFileTransport(
+  logger: winston.Logger,
+  name: string,
+  createTransport: () => RotatingFileTransport,
+  initialTransport: RotatingFileTransport,
+  onFailure: () => void,
+): void {
+  let activeTransport = initialTransport;
+  let recoveryTransport: RotatingFileTransport | undefined;
+  let retryTimer: NodeJS.Timeout | undefined;
+
+  const scheduleRetry = (): void => {
+    if (retryTimer || recoveryTransport) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      try {
+        const nextTransport = createTransport();
+        recoveryTransport = nextTransport;
+        monitor(nextTransport);
+        logger.add(nextTransport);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        process.stderr.write(
+          `${new Date().toISOString()} | error | [worker logging] ${name} file transport retry failed: ${message}\n`,
+        );
+        onFailure();
+        scheduleRetry();
+      }
+    }, FILE_TRANSPORT_RETRY_MS);
+    retryTimer.unref();
+  };
+
+  const monitor = (transport: RotatingFileTransport): void => {
+    let errorReported = false;
+    const onFileError = (error: Error): void => {
+      transport.silent = true;
+      if (!errorReported) {
+        errorReported = true;
+        const message = error instanceof Error ? error.message : String(error);
+        process.stderr.write(
+          `${new Date().toISOString()} | error | [worker logging] ${name} file transport failed: ${message}\n`,
+        );
+        onFailure();
+      }
+
+      if (transport === recoveryTransport) {
+        recoveryTransport = undefined;
+        logger.remove(transport);
+      }
+      if (transport === activeTransport || activeTransport.silent) scheduleRetry();
+    };
+
+    transport.on('error', onFileError);
+    transport.logStream.on('error', onFileError);
+    transport.logStream.on('open', () => {
+      if (transport !== recoveryTransport) return;
+      const previousTransport = activeTransport;
+      activeTransport = transport;
+      recoveryTransport = undefined;
+      previousTransport.silent = true;
+      logger.remove(previousTransport);
+      process.stderr.write(
+        `${new Date().toISOString()} | info | [worker logging] ${name} file transport recovered\n`,
+      );
+    });
+  };
+
+  monitor(initialTransport);
+}
+
 const logDirectory = path.resolve(process.cwd(), process.env.LOG_DIR ?? 'logs');
 const logLevel = process.env.LOG_LEVEL ?? 'info';
 const maxSize = process.env.LOG_FILE_MAX_SIZE ?? '20m';
@@ -32,31 +106,38 @@ const logFormat =
 
 fs.mkdirSync(logDirectory, { recursive: true });
 
-const fileTransports = [
+const fileTransportDefinitions = [
   {
     name: 'worker',
-    transport: new transports.DailyRotateFile({
-      filename: path.join(logDirectory, 'worker-%DATE%.log'),
-      datePattern: 'YYYY-MM-DD',
-      zippedArchive: true,
-      maxSize,
-      maxFiles,
-      format: logFormat,
-    }),
+    create: () =>
+      new transports.DailyRotateFile({
+        filename: path.join(logDirectory, 'worker-%DATE%.log'),
+        datePattern: 'YYYY-MM-DD',
+        zippedArchive: true,
+        maxSize,
+        maxFiles,
+        format: logFormat,
+      }),
   },
   {
     name: 'worker-error',
-    transport: new transports.DailyRotateFile({
-      level: 'error',
-      filename: path.join(logDirectory, 'worker-error-%DATE%.log'),
-      datePattern: 'YYYY-MM-DD',
-      zippedArchive: true,
-      maxSize,
-      maxFiles,
-      format: logFormat,
-    }),
+    create: () =>
+      new transports.DailyRotateFile({
+        level: 'error',
+        filename: path.join(logDirectory, 'worker-error-%DATE%.log'),
+        datePattern: 'YYYY-MM-DD',
+        zippedArchive: true,
+        maxSize,
+        maxFiles,
+        format: logFormat,
+      }),
   },
 ];
+const fileTransports = fileTransportDefinitions.map(({ name, create }) => ({
+  name,
+  create,
+  transport: create(),
+}));
 const logTransports: winston.transport[] = fileTransports.map(({ transport }) => transport);
 let consoleTransport: winston.transport | undefined;
 
@@ -70,22 +151,13 @@ export const logger = winston.createLogger({
   transports: logTransports,
 });
 
-for (const { name, transport } of fileTransports) {
-  let errorReported = false;
-  const onFileError = (error: Error): void => {
-    transport.silent = true;
-    if (errorReported) return;
-    errorReported = true;
-    process.stderr.write(
-      `${new Date().toISOString()} | error | [worker logging] ${name} file transport failed: ${error.message}\n`,
-    );
+for (const { name, create, transport } of fileTransports) {
+  monitorFileTransport(logger, name, create, transport, () => {
     if (!consoleTransport) {
       consoleTransport = new transports.Console({ level: logLevel, format: logFormat });
       logger.add(consoleTransport);
     }
-  };
-  transport.on('error', onFileError);
-  transport.logStream.on('error', onFileError);
+  });
 }
 
 let httpTransport: winston.transport | undefined;
