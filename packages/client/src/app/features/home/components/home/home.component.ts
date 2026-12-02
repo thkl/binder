@@ -22,6 +22,8 @@ import { I18nService, TranslatePipe } from '../../../../common/i18n/i18n.service
 import { RouterLink } from '@angular/router';
 import { ConfirmDialogComponent } from '../../../../common/components/confirm-dialog/confirm-dialog.component';
 import { InboxService } from '../../../inbox/services/inbox.service';
+import { RemindersService } from '../../../documents/services/reminders.service';
+import type { DocumentReminder } from '@binder/common';
 
 /** Owns the search page, document uploads, saved searches, and result drawer. */
 @Component({
@@ -45,6 +47,7 @@ export class HomeComponent {
   readonly savedSearches = inject(SavedSearchService);
   readonly i18n = inject(I18nService);
   readonly inbox = inject(InboxService);
+  readonly reminders = inject(RemindersService);
   readonly searchQuery = signal('');
   readonly drawerDocumentUuid = signal<string | null>(null);
   readonly drawerTab = signal<DocumentDrawerTab>('preview');
@@ -100,6 +103,7 @@ export class HomeComponent {
   constructor() {
     void this.savedSearches.load();
     void this.documents.loadSupportedFormats();
+    void this.reminders.refresh();
   }
 
   readonly drawerDocument = computed(() => {
@@ -335,6 +339,43 @@ export class HomeComponent {
     this.drawerDocumentSnapshot.set(this.findDocument(uuid));
     this.drawerDocumentUuid.set(uuid);
     void this.documents.markOpened(uuid);
+  }
+
+  async openReminderDocument(event: Event, uuid: string): Promise<void> {
+    event.preventDefault();
+    await this.openConnectedDocument(uuid);
+  }
+
+  async openConnectedDocument(uuid: string): Promise<void> {
+    if (!this.canLeaveMetadata()) return;
+    const document = this.findDocument(uuid) ?? (await this.documents.loadDocument(uuid));
+    if (!document) return;
+    this.metadataClosePrompt.set(false);
+    this.metadataDirty.set(false);
+    this.drawerTab.set('connections');
+    this.drawerMode.set('analysis');
+    this.drawerDocumentSnapshot.set(document);
+    this.drawerDocumentUuid.set(uuid);
+    void this.documents.markOpened(uuid);
+  }
+
+  async completeReminder(reminder: DocumentReminder): Promise<void> {
+    this.reminders.error.set(null);
+    try {
+      await this.reminders.setCompleted(reminder.uuid, true);
+    } catch {
+      this.reminders.error.set(this.i18n.t('documentReminders.updateFailed'));
+    }
+  }
+
+  formatReminderDate(date: string): string {
+    return new Date(`${date}T12:00:00`).toLocaleDateString(this.i18n.language());
+  }
+
+  reminderOverdue(date: string): boolean {
+    const today = new Date();
+    const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    return date < localDate;
   }
 
   openMetadata(event: Event, uuid: string): void {

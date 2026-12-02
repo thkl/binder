@@ -283,6 +283,46 @@
     }
   </div>
 
+  @if (reminders.error(); as reminderError) {
+    <p class="notice error" role="alert">{{ reminderError }}</p>
+  }
+
+  @if (reminders.items().length > 0) {
+    <section class="home-reminders" aria-labelledby="home-reminders-title">
+      <header class="home-reminders-header">
+        <div>
+          <p class="section-kicker">{{ 'documentReminders.kicker' | t }}</p>
+          <h3 id="home-reminders-title">{{ 'documentReminders.upcoming' | t }}</h3>
+        </div>
+        @if (reminders.items().length > 5) {
+          <span class="home-reminders-count">{{ reminders.items().length }}</span>
+        }
+      </header>
+      <ul class="home-reminder-list">
+        @for (reminder of reminders.items().slice(0, 5); track reminder.uuid) {
+          <li [class.overdue]="reminderOverdue(reminder.reminderDate)">
+            <a href="" (click)="openReminderDocument($event, reminder.documentUuid)">
+              <span class="home-reminder-date">{{ formatReminderDate(reminder.reminderDate) }}</span>
+              <strong>{{ reminder.title }}</strong>
+              <small>{{ reminder.documentTitle || reminder.originalFilename }}</small>
+              @if (reminderOverdue(reminder.reminderDate)) {
+                <small class="home-reminder-overdue">{{ 'documentReminders.overdue' | t }}</small>
+              }
+            </a>
+            <button
+              type="button"
+              class="home-reminder-complete"
+              (click)="completeReminder(reminder)"
+              [attr.aria-label]="'documentReminders.complete' | t"
+            >
+              {{ 'documentReminders.complete' | t }}
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
   @if (search.error(); as error) {
     <div class="notice error" role="alert">{{ error }}</div>
   }
@@ -413,6 +453,7 @@
       (requeueRequested)="requeueDocument(drawerUuid)"
       (archiveRequested)="generateArchive(drawerUuid)"
       (deleteRequested)="requestDeleteDocument(drawerUuid)"
+      (linkedDocumentRequested)="openConnectedDocument($event)"
     />
   }
 }

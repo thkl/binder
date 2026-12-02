@@ -38,6 +38,35 @@ export class DocumentStore extends BaseCrudStore<Document> {
     return this.model.findAll({ where: { ownerUuid, uuid: { [Op.in]: uuids } } });
   }
 
+  async findOwnedLinkCandidates(
+    ownerUuid: string,
+    documentUuid: string,
+    query: string,
+  ): Promise<Document[]> {
+    const source = await this.findOwnedByUuid(ownerUuid, documentUuid);
+    if (!source) return [];
+
+    const where: WhereOptions<Document> = {
+      ownerUuid,
+      uuid: { [Op.ne]: documentUuid },
+      versionFamilyUuid: { [Op.ne]: source.versionFamilyUuid },
+    };
+    (where as unknown as Record<PropertyKey, unknown>)[Op.or] = [
+      { title: { [Op.iLike]: `%${query}%` } },
+      { originalFilename: { [Op.iLike]: `%${query}%` } },
+    ];
+
+    return this.model.findAll({
+      where,
+      attributes: ['uuid', 'title', 'originalFilename'],
+      order: [
+        ['updatedAt', 'DESC'],
+        ['uuid', 'ASC'],
+      ],
+      limit: 20,
+    });
+  }
+
   async findAccessibleCandidates(uuids: string[]): Promise<Document[]> {
     if (uuids.length === 0) return [];
     return this.model.findAll({ where: { uuid: { [Op.in]: [...new Set(uuids)] } } });

@@ -243,6 +243,11 @@
   overflow: hidden;
 }
 
+.connections-panel {
+  min-height: 100%;
+  background: var(--surface);
+}
+
 .preview-panel,
 .metadata-panel,
 .history-panel,

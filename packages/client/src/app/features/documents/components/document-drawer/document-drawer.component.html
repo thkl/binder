@@ -172,6 +172,16 @@
         <button
           type="button"
           role="tab"
+          [attr.aria-selected]="activeTab() === 'connections'"
+          [class.active]="activeTab() === 'connections'"
+          aria-controls="document-drawer-connections"
+          (click)="selectTab('connections')"
+        >
+          {{ 'documentLinks.tab' | t }}
+        </button>
+        <button
+          type="button"
+          role="tab"
           [attr.aria-selected]="activeTab() === 'metadata'"
           [class.active]="activeTab() === 'metadata'"
           aria-controls="document-drawer-metadata"
@@ -321,6 +331,14 @@
             [documentUuid]="documentUuid()"
             [refreshKey]="documentData().updatedAt"
             (currentVersionChanged)="versionSelected.emit($event.uuid)"
+          />
+        </section>
+      }
+      @if (!readOnly() && activeTab() === 'connections') {
+        <section id="document-drawer-connections" class="connections-panel" role="tabpanel">
+          <binder-document-connections
+            [documentUuid]="documentUuid()"
+            (linkedDocumentSelected)="linkedDocumentRequested.emit($event)"
           />
         </section>
       }

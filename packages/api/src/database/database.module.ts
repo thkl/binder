@@ -47,6 +47,8 @@ import { FolderShare } from '../features/sharing/models/folder-share.entity';
 import { EmailImportApprovedServer } from '../features/email-import/models/email-import-approved-server.entity';
 import { MetadataWebhookDelivery } from '../features/workflow/models/metadata-webhook-delivery.entity';
 import { MetadataWebhookWorkflow } from '../features/workflow/models/metadata-webhook-workflow.entity';
+import { DocumentLink } from '../features/document-links/models/document-link.entity';
+import { DocumentReminder } from '../features/reminders/models/document-reminder.entity';
 
 @Global()
 @Module({
@@ -133,6 +135,8 @@ import { MetadataWebhookWorkflow } from '../features/workflow/models/metadata-we
       EmailImportApprovedServer,
       MetadataWebhookDelivery,
       MetadataWebhookWorkflow,
+      DocumentLink,
+      DocumentReminder,
     ]),
   ],
   providers: [DatabaseConnectionService, DatabaseMigrationService],

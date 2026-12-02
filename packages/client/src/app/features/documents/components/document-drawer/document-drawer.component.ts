@@ -22,8 +22,9 @@ import { ResizableSplitComponent } from '../../../../common/components/resizable
 import { ShareAccessComponent } from '../share-access/share-access.component';
 import { AuthService } from '../../../authentication/services/auth.service';
 import { SharingService } from '../../services/sharing.service';
+import { DocumentConnectionsComponent } from '../document-connections/document-connections.component';
 
-export type DocumentDrawerTab = 'preview' | 'metadata' | 'history';
+export type DocumentDrawerTab = 'preview' | 'metadata' | 'history' | 'connections';
 export type DocumentDrawerMode = 'analysis' | 'metadata';
 
 @Component({
@@ -36,6 +37,7 @@ export type DocumentDrawerMode = 'analysis' | 'metadata';
     ResizableSplitComponent,
     TranslatePipe,
     ShareAccessComponent,
+    DocumentConnectionsComponent,
   ],
   templateUrl: './document-drawer.component.html',
   styleUrl: './document-drawer.component.css',
@@ -70,6 +72,7 @@ export class DocumentDrawerComponent {
   readonly requeueRequested = output<void>();
   readonly versionSelected = output<string>();
   readonly versionLinkRequested = output<Document>();
+  readonly linkedDocumentRequested = output<string>();
   readonly versions = signal<Document[]>([]);
   readonly versionSuggestions = signal<Document[]>([]);
   readonly versionSuggestionsLoading = signal(false);

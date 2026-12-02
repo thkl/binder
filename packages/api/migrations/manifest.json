@@ -517,6 +517,16 @@
                "required": [
                     "ai_provider_profiles"
                ]
+          },
+          "80": {
+               "created": [
+                    "document_links",
+                    "document_reminders"
+               ],
+               "required": [
+                    "users",
+                    "documents"
+               ]
           }
      }
 }

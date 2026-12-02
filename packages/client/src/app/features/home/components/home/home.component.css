@@ -30,6 +30,111 @@
   cursor: wait;
 }
 
+.home-reminders {
+  margin: 0 0 1.5rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  background: var(--color-surface);
+  box-shadow: 0 0.75rem 2rem var(--color-shadow);
+}
+
+.home-reminders-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.home-reminders-header h3 {
+  margin: 0.2rem 0 0;
+  color: var(--color-text);
+  font-size: 1.05rem;
+}
+
+.home-reminders-count {
+  display: grid;
+  min-width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--color-accent-contrast, white);
+  background: var(--color-accent);
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.home-reminder-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-reminder-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface-raised, var(--color-surface));
+}
+
+.home-reminder-list li.overdue {
+  border-color: var(--color-danger, #b42318);
+}
+
+.home-reminder-list a {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.home-reminder-list a:hover strong {
+  color: var(--color-accent);
+}
+
+.home-reminder-date,
+.home-reminder-list small {
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+}
+
+.home-reminder-overdue {
+  color: var(--color-danger) !important;
+  font-weight: 750;
+}
+
+.home-reminder-list strong,
+.home-reminder-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-reminder-complete {
+  flex: 0 0 auto;
+  min-height: 2.2rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.55rem;
+  color: var(--color-text);
+  background: transparent;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.home-reminder-complete:hover {
+  border-color: var(--color-accent);
+}
+
 .home-drop-overlay {
   display: grid;
   position: absolute;

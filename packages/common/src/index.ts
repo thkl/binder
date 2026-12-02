@@ -491,6 +491,12 @@ export const DocumentAuditEventTypeSchema = z.enum([
   'document-split',
   'document-composed',
   'document-rotated',
+  'link-added',
+  'link-removed',
+  'reminder-added',
+  'reminder-completed',
+  'reminder-reopened',
+  'reminder-removed',
 ]);
 export type DocumentAuditEventType = z.infer<typeof DocumentAuditEventTypeSchema>;
 
@@ -1853,3 +1859,85 @@ export const SetDocumentMetadataInputSchema = z.object({
   custom: z.record(z.string(), z.unknown()).optional(),
 });
 export type SetDocumentMetadataInput = z.infer<typeof SetDocumentMetadataInputSchema>;
+
+/** Supported directions for explicitly linking two documents. */
+export const DocumentLinkRelationshipSchema = z.enum([
+  'related',
+  'payment-for',
+  'warranty-for',
+  'evidence-for',
+  'supersedes',
+]);
+export type DocumentLinkRelationship = z.infer<typeof DocumentLinkRelationshipSchema>;
+
+export const DocumentLinkDirectionSchema = z.enum(['outgoing', 'incoming']);
+
+export const DocumentLinkTargetSchema = z.object({
+  uuid: z.uuid(),
+  title: z.string().max(255).nullable(),
+  originalFilename: z.string().min(1),
+});
+export type DocumentLinkTarget = z.infer<typeof DocumentLinkTargetSchema>;
+
+export const DocumentLinkSchema = z.object({
+  uuid: z.uuid(),
+  linkedDocument: DocumentLinkTargetSchema,
+  direction: DocumentLinkDirectionSchema,
+  relationship: DocumentLinkRelationshipSchema,
+  createdAt: z.iso.datetime(),
+});
+export type DocumentLink = z.infer<typeof DocumentLinkSchema>;
+
+export const DocumentLinkListResponseSchema = z.object({ items: z.array(DocumentLinkSchema) });
+export type DocumentLinkListResponse = z.infer<typeof DocumentLinkListResponseSchema>;
+
+export const DocumentLinkCandidatesResponseSchema = z.object({
+  items: z.array(DocumentLinkTargetSchema),
+});
+export const DocumentLinkCandidatesQuerySchema = z.object({
+  q: z.string().trim().min(2).max(100),
+});
+
+export const CreateDocumentLinkInputSchema = z.object({
+  targetDocumentUuid: z.uuid(),
+  relationship: DocumentLinkRelationshipSchema,
+});
+export type CreateDocumentLinkInput = z.infer<typeof CreateDocumentLinkInputSchema>;
+
+/** Validates the date on which a user wants Binder to surface a reminder. */
+const ReminderDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/u)
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  });
+
+export const CreateDocumentReminderInputSchema = z.object({
+  reminderDate: ReminderDateSchema,
+  title: z.string().trim().min(1).max(160),
+  note: z.string().trim().max(500).optional().default(''),
+});
+export type CreateDocumentReminderInput = z.infer<typeof CreateDocumentReminderInputSchema>;
+
+export const UpdateDocumentReminderInputSchema = z.object({ completed: z.boolean() });
+export type UpdateDocumentReminderInput = z.infer<typeof UpdateDocumentReminderInputSchema>;
+
+export const DocumentReminderSchema = z.object({
+  uuid: z.uuid(),
+  documentUuid: z.uuid(),
+  documentTitle: z.string().max(255).nullable(),
+  originalFilename: z.string().min(1),
+  reminderDate: ReminderDateSchema,
+  title: z.string().trim().min(1).max(160),
+  note: z.string().max(500),
+  completed: z.boolean(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type DocumentReminder = z.infer<typeof DocumentReminderSchema>;
+
+export const DocumentReminderListResponseSchema = z.object({
+  items: z.array(DocumentReminderSchema),
+});
+export type DocumentReminderListResponse = z.infer<typeof DocumentReminderListResponseSchema>;

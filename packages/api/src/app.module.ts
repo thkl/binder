@@ -29,6 +29,8 @@ import { LocalizationModule } from './features/localization/localization.module'
 import { NotificationsModule } from './features/notifications/notifications.module';
 import { SharingModule } from './features/sharing/sharing.module';
 import { WorkflowModule } from './features/workflow/workflow.module';
+import { DocumentLinksModule } from './features/document-links/document-links.module';
+import { RemindersModule } from './features/reminders/reminders.module';
 
 @Module({
   controllers: [HealthController],
@@ -59,6 +61,8 @@ import { WorkflowModule } from './features/workflow/workflow.module';
     NotificationsModule,
     SharingModule,
     WorkflowModule,
+    DocumentLinksModule,
+    RemindersModule,
     ServeStaticModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

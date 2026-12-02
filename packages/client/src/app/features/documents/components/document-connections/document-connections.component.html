@@ -1,0 +1,179 @@
+<div class="connections-page">
+  @if (error(); as errorMessage) {
+    <p class="connections-error" role="alert">{{ errorMessage }}</p>
+  }
+
+  <section class="connections-section" aria-labelledby="document-links-title">
+    <header class="connections-heading">
+      <div>
+        <p class="section-kicker">{{ 'documentLinks.kicker' | t }}</p>
+        <h2 id="document-links-title">{{ 'documentLinks.title' | t }}</h2>
+        <p>{{ 'documentLinks.copy' | t }}</p>
+      </div>
+    </header>
+
+    <form class="link-form" (submit)="$event.preventDefault(); addLink()">
+      <label>
+        <span>{{ 'documentLinks.searchLabel' | t }}</span>
+        <input
+          type="search"
+          [value]="candidateQuery()"
+          (input)="onCandidateQueryInput($event)"
+          [placeholder]="'documentLinks.searchPlaceholder' | t"
+          autocomplete="off"
+        />
+      </label>
+      @if (candidateQuery().trim().length >= 2) {
+        @if (candidateLoading()) {
+          <p class="connections-muted" role="status">{{ 'documentLinks.searching' | t }}</p>
+        } @else if (candidates().length > 0) {
+          <label>
+            <span>{{ 'documentLinks.documentLabel' | t }}</span>
+            <select
+              [value]="candidateUuid()"
+              (change)="candidateUuid.set($any($event.target).value)"
+            >
+              <option value="">{{ 'documentLinks.chooseDocument' | t }}</option>
+              @for (candidate of candidates(); track candidate.uuid) {
+                <option [value]="candidate.uuid">
+                  {{ candidate.title || candidate.originalFilename }}
+                </option>
+              }
+            </select>
+          </label>
+          <label>
+            <span>{{ 'documentLinks.relationshipLabel' | t }}</span>
+            <select
+              [value]="relationship()"
+              (change)="relationship.set($any($event.target).value)"
+            >
+              @for (relation of relations; track relation) {
+                <option [value]="relation">
+                  {{ ('documentLinks.relation.' + relation) | t }}
+                </option>
+              }
+            </select>
+          </label>
+          <button type="submit" class="primary-button" [disabled]="!candidateUuid() || savingLink()">
+            {{ savingLink() ? ('documentLinks.linking' | t) : ('documentLinks.add' | t) }}
+          </button>
+        } @else {
+          <p class="connections-muted">{{ 'documentLinks.noCandidates' | t }}</p>
+        }
+      }
+    </form>
+
+    @if (loading()) {
+      <p class="connections-muted" role="status">{{ 'documentLinks.loading' | t }}</p>
+    } @else if (links().length === 0) {
+      <p class="connections-empty">{{ 'documentLinks.empty' | t }}</p>
+    } @else {
+      <ul class="connection-list">
+        @for (link of links(); track link.uuid) {
+          <li>
+            <div class="connection-copy">
+              <strong>{{ relationLabel(link) }}</strong>
+              <a
+                href=""
+                (click)="$event.preventDefault(); linkedDocumentSelected.emit(link.linkedDocument.uuid)"
+              >{{ link.linkedDocument.title || link.linkedDocument.originalFilename }}</a>
+              @if (link.linkedDocument.title) {
+                <small>{{ link.linkedDocument.originalFilename }}</small>
+              }
+            </div>
+            <button
+              type="button"
+              class="quiet-danger"
+              (click)="removeLink(link)"
+              [attr.aria-label]="'documentLinks.removeLink' | t"
+            >
+              {{ 'documentLinks.remove' | t }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section class="connections-section" aria-labelledby="document-reminders-title">
+    <header class="connections-heading">
+      <div>
+        <p class="section-kicker">{{ 'documentReminders.kicker' | t }}</p>
+        <h2 id="document-reminders-title">{{ 'documentReminders.title' | t }}</h2>
+        <p>{{ 'documentReminders.copy' | t }}</p>
+      </div>
+    </header>
+
+    <form class="reminder-form" (submit)="$event.preventDefault(); addReminder()">
+      <label>
+        <span>{{ 'documentReminders.nameLabel' | t }}</span>
+        <input
+          type="text"
+          maxlength="160"
+          [value]="reminderTitle()"
+          (input)="reminderTitle.set($any($event.target).value)"
+          [placeholder]="'documentReminders.namePlaceholder' | t"
+          required
+        />
+      </label>
+      <label>
+        <span>{{ 'documentReminders.dateLabel' | t }}</span>
+        <input
+          type="date"
+          [value]="reminderDate()"
+          (input)="reminderDate.set($any($event.target).value)"
+          required
+        />
+      </label>
+      <label class="reminder-note-field">
+        <span>{{ 'documentReminders.noteLabel' | t }}</span>
+        <input
+          type="text"
+          maxlength="500"
+          [value]="reminderNote()"
+          (input)="reminderNote.set($any($event.target).value)"
+          [placeholder]="'documentReminders.notePlaceholder' | t"
+        />
+      </label>
+      <button type="submit" class="primary-button" [disabled]="!reminderTitle().trim() || savingReminder()">
+        {{ savingReminder() ? ('documentReminders.saving' | t) : ('documentReminders.add' | t) }}
+      </button>
+    </form>
+
+    @if (reminders().length === 0) {
+      <p class="connections-empty">{{ 'documentReminders.empty' | t }}</p>
+    } @else {
+      <ul class="connection-list reminder-list">
+        @for (reminder of reminders(); track reminder.uuid) {
+          <li [class.completed]="reminder.completed" [class.overdue]="isOverdue(reminder.reminderDate, reminder.completed)">
+            <div class="connection-copy">
+              <strong>{{ reminder.title }}</strong>
+              <span>{{ formatDate(reminder.reminderDate) }}</span>
+              @if (reminder.note) { <small>{{ reminder.note }}</small> }
+              @if (isOverdue(reminder.reminderDate, reminder.completed)) {
+                <small class="overdue-label">{{ 'documentReminders.overdue' | t }}</small>
+              }
+            </div>
+            <div class="reminder-actions">
+              <button
+                type="button"
+                class="quiet-button"
+                (click)="setReminderCompleted(reminder, !reminder.completed)"
+              >
+                {{ (reminder.completed ? 'documentReminders.reopen' : 'documentReminders.complete') | t }}
+              </button>
+              <button
+                type="button"
+                class="quiet-danger"
+                (click)="removeReminder(reminder)"
+                [attr.aria-label]="'documentReminders.remove' | t"
+              >
+                {{ 'documentReminders.remove' | t }}
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>
