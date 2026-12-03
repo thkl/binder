@@ -750,7 +750,7 @@ h2 {
   border: 1px solid var(--color-accent);
   border-radius: 0.35rem;
   padding: 0.25rem 0.4rem;
-  color: var(--color-accent);
+  color: var(--color-bg);
   background: var(--color-accent);
   cursor: pointer;
   font: inherit;
