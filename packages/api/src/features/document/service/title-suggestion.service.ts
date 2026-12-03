@@ -2,8 +2,10 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { z } from 'zod';
 import {
   CreateIssuerInputSchema,
+  DocumentLinkRelationshipSchema,
   DocumentTitleSuggestion,
   DocumentTitleSuggestionSchema,
+  SuggestedDocumentLink,
 } from '@binder/common';
 import { ApplicationSettingsService } from '../../settings/service/application-settings.service';
 import { DocumentPage } from '../models/document-page.entity';
@@ -14,6 +16,7 @@ import { IssuerService } from '../../issuer/service/issuer.service';
 import { AiProviderService } from '../../ai-provider/service/ai-provider.service';
 import { ClassificationFeedbackService } from '../../classification-feedback/service/classification-feedback.service';
 import { parseAiProviderError } from '../../ai-provider/service/provider-error';
+import { DocumentLinkStore } from '../../document-links/store/document-link.store';
 
 const ProviderResponseSchema = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
@@ -34,6 +37,7 @@ export class TitleSuggestionService {
     private readonly issuers: IssuerService,
     private readonly aiProviders: AiProviderService,
     private readonly feedback: ClassificationFeedbackService,
+    private readonly links: DocumentLinkStore,
   ) {}
 
   async suggest(ownerUuid: string, documentUuid: string): Promise<DocumentTitleSuggestion> {
@@ -67,6 +71,7 @@ export class TitleSuggestionService {
       .map((page) => page.text)
       .join('\n\n')
       .slice(0, 12_000);
+    const linkContext = await this.linkSuggestionContext(ownerUuid, documentUuid);
     const vocabulary = await this.metadata.listForAnalysis(ownerUuid);
     const definitions = await this.metadata.listDefinitions(ownerUuid);
     const issuerList = await this.issuers.list(ownerUuid);
@@ -85,6 +90,7 @@ export class TitleSuggestionService {
       provider: provider.name,
       textLength: extractedText.length,
       issuerCount: allowedIssuers.length,
+      linkedDocumentCandidateCount: linkContext.targets.length,
     });
     const requestBody = JSON.stringify({
       ...provider.assistantRequestOptions,
@@ -93,11 +99,11 @@ export class TitleSuggestionService {
       messages: [
         {
           role: 'system',
-          content: `${analysisPrompt}\n\nReturn one valid JSON object with exactly these keys: suggestedTitle, confidence, issuerUuid, suggestedIssuer, documentTypeUuid, categoryUuid, tagUuids, and custom. confidence must be a JSON number between 0 and 1 representing how strongly the document evidence supports the complete suggestion; use higher values for clear evidence and use 0 only when there is no useful evidence. Do not return a percentage. The title must be at most 255 characters. If a supplied issuer clearly matches the document, return its UUID in issuerUuid and set suggestedIssuer to null. If no supplied issuer matches and the document provides clear issuer evidence, set issuerUuid to null and return suggestedIssuer with name, address, zipCode, city, country, and custom; use null for unknown text fields and {} for custom when none is supported. Never invent issuer details. If the issuer is unclear, use null for both issuer fields. Select issuerUuid only from the supplied issuers. Use only supplied UUIDs and metadata keys. Never include markdown.`,
+          content: `${analysisPrompt}\n\nReturn one valid JSON object with exactly these keys: suggestedTitle, confidence, issuerUuid, suggestedIssuer, documentTypeUuid, categoryUuid, tagUuids, custom, and suggestedLinks. confidence must be a JSON number between 0 and 1 representing how strongly the document evidence supports the complete metadata suggestion; use higher values for clear evidence and use 0 only when there is no useful evidence. Do not return a percentage. The title must be at most 255 characters. If a supplied issuer clearly matches the document, return its UUID in issuerUuid and set suggestedIssuer to null. If no supplied issuer matches and the document provides clear issuer evidence, set issuerUuid to null and return suggestedIssuer with name, address, zipCode, city, country, and custom; use null for unknown text fields and {} for custom when none is supported. Never invent issuer details. If the issuer is unclear, use null for both issuer fields. Select issuerUuid only from the supplied issuers.\n\nFor suggestedLinks, recommend up to 5 links only when the current document clearly matches a confirmed link example. Each item must have targetDocumentUuid, relationship, confidence, and reason. Use only a targetDocumentUuid from the supplied allowed target documents and only one of these relationship values: related, payment-for, warranty-for, evidence-for, supersedes. A confirmed example shows an existing link from its source document to its target document. Suggest the same target and relationship for the current document only when the source example is meaningfully similar; recurring payments to the same contract are a good match. Do not suggest a link merely because a target is available. If there is no strong match, return an empty suggestedLinks array. Do not return target names or filenames; they are added from trusted document data. Never invent UUIDs or metadata keys. Never include markdown.`,
         },
         {
           role: 'user',
-          content: `Original filename: ${document.originalFilename}\nCurrent title: ${document.title ?? ''}\nAllowed issuers: ${JSON.stringify(allowedIssuers)}\nAllowed document types: ${JSON.stringify(vocabulary.documentTypes.map((item) => ({ uuid: item.uuid, name: item.name, translations: item.translations })))}\nAllowed categories: ${JSON.stringify(vocabulary.categories.map((item) => ({ uuid: item.uuid, name: item.name, translations: item.translations })))}\nAllowed tags: ${JSON.stringify(vocabulary.tags.map((item) => ({ uuid: item.uuid, name: item.name, translations: item.translations })))}\nAllowed custom metadata definitions: ${JSON.stringify(definitions.items.map((item) => ({ key: item.key, label: item.label, type: item.type, options: item.options })))}\nExtracted document text:\n${extractedText}`,
+          content: `Original filename: ${document.originalFilename}\nCurrent title: ${document.title ?? ''}\nAllowed issuers: ${JSON.stringify(allowedIssuers)}\nAllowed document types: ${JSON.stringify(vocabulary.documentTypes.map((item) => ({ uuid: item.uuid, name: item.name, translations: item.translations })))}\nAllowed categories: ${JSON.stringify(vocabulary.categories.map((item) => ({ uuid: item.uuid, name: item.name, translations: item.translations })))}\nAllowed tags: ${JSON.stringify(vocabulary.tags.map((item) => ({ uuid: item.uuid, name: item.name, translations: item.translations })))}\nAllowed custom metadata definitions: ${JSON.stringify(definitions.items.map((item) => ({ key: item.key, label: item.label, type: item.type, options: item.options })))}\nConfirmed link examples (each is a user-created source-to-target link): ${JSON.stringify(linkContext.examples)}\nAllowed target documents for suggested links: ${JSON.stringify(linkContext.targets)}\nExtracted document text:\n${extractedText}`,
         },
       ],
     });
@@ -145,6 +151,12 @@ export class TitleSuggestionService {
     const categoryUuid = parseUuid(raw.categoryUuid, 'categoryUuid', invalidFields);
     const tagUuids = parseUuidArray(raw.tagUuids, 'tagUuids', invalidFields);
     const custom = parseCustom(raw.custom, invalidFields);
+    const suggestedLinks = parseSuggestedLinks(
+      raw.suggestedLinks,
+      new Set(linkContext.targets.map((target) => target.uuid)),
+      documentUuid,
+      invalidFields,
+    );
     const allowedIssuerUuids = new Set(allowedIssuers.map((issuer) => issuer.uuid));
     if (!issuerUuid || !allowedIssuerUuids.has(issuerUuid)) issuerUuid = null;
     if (issuerUuid) suggestedIssuer = null;
@@ -164,6 +176,7 @@ export class TitleSuggestionService {
       categoryUuid,
       tagUuids,
       custom,
+      suggestedLinks,
     });
     if (invalidFields.length > 0) {
       this.logger.warn('AI returned invalid optional metadata; discarded invalid fields', {
@@ -194,6 +207,14 @@ export class TitleSuggestionService {
           : null,
       tagUuids: suggestion.tagUuids.filter((uuid) => allowedTagUuids.has(uuid)),
       custom: safeCustom,
+      suggestedLinks: suggestion.suggestedLinks.flatMap((link) => {
+        const target = linkContext.targetByUuid.get(link.targetDocumentUuid);
+        return target ? [{
+          ...link,
+          targetTitle: target.title,
+          targetOriginalFilename: target.originalFilename,
+        }] : [];
+      }),
     };
     let finalSuggestion = safeSuggestion;
     try {
@@ -218,9 +239,78 @@ export class TitleSuggestionService {
       hasCategory: Boolean(finalSuggestion.categoryUuid),
       tagCount: finalSuggestion.tagUuids.length,
       customFieldCount: Object.keys(finalSuggestion.custom).length,
+      suggestedLinkCount: finalSuggestion.suggestedLinks.length,
     });
     await document.update({ aiSuggestion: finalSuggestion });
     return finalSuggestion;
+  }
+
+  private async linkSuggestionContext(ownerUuid: string, documentUuid: string) {
+    const recentLinks = await this.links.findRecentForOwner(ownerUuid, 200);
+    const alreadyLinkedTargetUuids = new Set(
+      recentLinks
+        .filter(
+          (link) => link.sourceDocumentUuid === documentUuid || link.targetDocumentUuid === documentUuid,
+        )
+        .map((link) =>
+          link.sourceDocumentUuid === documentUuid ? link.targetDocumentUuid : link.sourceDocumentUuid,
+        ),
+    );
+    const eligibleLinks = recentLinks.filter(
+      (link) => link.sourceDocumentUuid !== documentUuid && link.targetDocumentUuid !== documentUuid,
+    );
+    const documentUuids = [
+      ...new Set(eligibleLinks.flatMap((link) => [link.sourceDocumentUuid, link.targetDocumentUuid])),
+    ];
+    const documents = await this.documents.findOwnedByUuids(ownerUuid, documentUuids);
+    const documentsByUuid = new Map(documents.map((item) => [item.uuid, item]));
+    const patterns = new Map<string, {
+      target: NonNullable<ReturnType<typeof documentsByUuid.get>>;
+      relationship: string;
+      sourceExamples: Array<{ title: string; originalFilename: string }>;
+    }>();
+
+    for (const link of eligibleLinks) {
+      const source = documentsByUuid.get(link.sourceDocumentUuid);
+      const target = documentsByUuid.get(link.targetDocumentUuid);
+      if (!source || !target) continue;
+      const key = `${target.uuid}:${link.relationship}`;
+      const pattern = patterns.get(key) ?? {
+        target,
+        relationship: link.relationship,
+        sourceExamples: [],
+      };
+      if (pattern.sourceExamples.length < 3) {
+        pattern.sourceExamples.push({
+          title: source.title?.trim() || source.originalFilename,
+          originalFilename: source.originalFilename,
+        });
+      }
+      patterns.set(key, pattern);
+    }
+
+    const selectedPatterns = [...patterns.values()]
+      .filter((pattern) => !alreadyLinkedTargetUuids.has(pattern.target.uuid))
+      .slice(0, 40);
+    const targets = [...new Map(
+      selectedPatterns.map(({ target }) => [target.uuid, {
+        uuid: target.uuid,
+        title: target.title,
+        originalFilename: target.originalFilename,
+      }]),
+    ).values()];
+
+    return {
+      targets,
+      targetByUuid: new Map(targets.map((target) => [target.uuid, target])),
+      examples: selectedPatterns.map((pattern) => ({
+        targetDocumentUuid: pattern.target.uuid,
+        targetTitle: pattern.target.title,
+        targetOriginalFilename: pattern.target.originalFilename,
+        relationship: pattern.relationship,
+        sourceExamples: pattern.sourceExamples,
+      })),
+    };
   }
 }
 
@@ -271,6 +361,60 @@ function parseCustom(value: unknown, invalidFields: string[]): SuggestionRecord 
     return {};
   }
   return value;
+}
+
+function parseSuggestedLinks(
+  value: unknown,
+  allowedTargetUuids: Set<string>,
+  currentDocumentUuid: string,
+  invalidFields: string[],
+): SuggestedDocumentLink[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) {
+    invalidFields.push('suggestedLinks');
+    return [];
+  }
+
+  const parsedLinks: SuggestedDocumentLink[] = [];
+  const seen = new Set<string>();
+  for (const item of value.slice(0, 5)) {
+    if (!isSuggestionRecord(item)) {
+      invalidFields.push('suggestedLinks[]');
+      continue;
+    }
+    const targetDocumentUuid = parseUuid(
+      item.targetDocumentUuid,
+      'suggestedLinks[].targetDocumentUuid',
+      invalidFields,
+    );
+    const parsedRelationship = DocumentLinkRelationshipSchema.safeParse(item.relationship);
+    if (!parsedRelationship.success) invalidFields.push('suggestedLinks[].relationship');
+    if (
+      !targetDocumentUuid ||
+      targetDocumentUuid === currentDocumentUuid ||
+      !allowedTargetUuids.has(targetDocumentUuid) ||
+      !parsedRelationship.success
+    ) {
+      invalidFields.push('suggestedLinks[]');
+      continue;
+    }
+
+    const confidence = parseConfidence(item.confidence, invalidFields);
+    if (confidence < 0.6) continue;
+    const reason = typeof item.reason === 'string' ? item.reason.trim().slice(0, 500) : '';
+    const key = `${targetDocumentUuid}:${parsedRelationship.data}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parsedLinks.push({
+      targetDocumentUuid,
+      targetTitle: null,
+      targetOriginalFilename: null,
+      relationship: parsedRelationship.data,
+      confidence,
+      reason,
+    });
+  }
+  return parsedLinks;
 }
 
 function parseSuggestedIssuer(value: unknown, invalidFields: string[]) {

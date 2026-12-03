@@ -23,6 +23,17 @@ export class DocumentLinkStore extends BaseCrudStore<DocumentLink> {
     });
   }
 
+  findRecentForOwner(ownerUuid: string, limit = 200): Promise<DocumentLink[]> {
+    return this.model.findAll({
+      where: { ownerUuid },
+      order: [
+        ['createdAt', 'DESC'],
+        ['uuid', 'ASC'],
+      ],
+      limit: Math.max(1, Math.min(500, limit)),
+    });
+  }
+
   findBetween(
     ownerUuid: string,
     firstDocumentUuid: string,

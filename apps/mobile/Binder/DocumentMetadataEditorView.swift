@@ -232,6 +232,18 @@ struct DocumentMetadataEditorView: View {
                     }
                     suggestionToggle("custom", title: "Custom fields", value: fieldNames.joined(separator: ", "))
                 }
+                ForEach(suggestion.suggestedLinks ?? []) { link in
+                    suggestionToggle(
+                        suggestedLinkField(link),
+                        title: "Related document",
+                        value: suggestedLinkSummary(link)
+                    )
+                    if !link.reason.isEmpty {
+                        Text(link.reason)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 Button("Apply selected and save") {
                     Task { await applySelectedSuggestions(selectAll: false) }
@@ -295,6 +307,25 @@ struct DocumentMetadataEditorView: View {
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private func suggestedLinkField(_ link: BinderAISuggestedLink) -> String {
+        "suggestedLink:\(link.targetDocumentUuid):\(link.relationship)"
+    }
+
+    private func suggestedLinkSummary(_ link: BinderAISuggestedLink) -> String {
+        let target = link.targetTitle?.nilIfBlank ?? link.targetOriginalFilename?.nilIfBlank ?? link.targetDocumentUuid
+        return "\(suggestedLinkRelation(link.relationship)) · \(target) · \(Int((link.confidence * 100).rounded()))% match"
+    }
+
+    private func suggestedLinkRelation(_ relationship: String) -> String {
+        switch relationship {
+        case "payment-for": "Payment for"
+        case "warranty-for": "Warranty for"
+        case "evidence-for": "Evidence for"
+        case "supersedes": "Supersedes"
+        default: "Related to"
         }
     }
 
@@ -552,6 +583,8 @@ struct DocumentMetadataEditorView: View {
                 )
             }
 
+            try await saveAcceptedSuggestedLinks()
+
             let updatedDocument = updatedSummary(title: normalizedTitle, options: options)
             let updatedFolders = try await BinderAPI.shared.foldersForDocument(
                 serverURL: serverURL,
@@ -620,6 +653,9 @@ struct DocumentMetadataEditorView: View {
             }
             if !suggestion.tagUuids.isEmpty { allFields.insert("tagUuids") }
             if !suggestion.custom.isEmpty { allFields.insert("custom") }
+            for link in suggestion.suggestedLinks ?? [] {
+                allFields.insert(suggestedLinkField(link))
+            }
             selectedSuggestionFields = allFields
         }
         guard !selectedSuggestionFields.isEmpty else { return }
@@ -687,6 +723,30 @@ struct DocumentMetadataEditorView: View {
         await save(clearPendingSuggestion: true)
     }
 
+    @MainActor
+    private func saveAcceptedSuggestedLinks() async throws {
+        let accepted = (suggestion?.suggestedLinks ?? []).filter {
+            selectedSuggestionFields.contains(suggestedLinkField($0))
+        }
+        guard !accepted.isEmpty else { return }
+
+        var existingLinks = try await BinderAPI.shared.documentLinks(
+            serverURL: serverURL,
+            documentUUID: document.uuid
+        )
+        for suggestedLink in accepted {
+            guard !existingLinks.contains(where: { $0.linkedDocument.uuid == suggestedLink.targetDocumentUuid }) else {
+                continue
+            }
+            existingLinks = try await BinderAPI.shared.addDocumentLink(
+                serverURL: serverURL,
+                documentUUID: document.uuid,
+                targetDocumentUUID: suggestedLink.targetDocumentUuid,
+                relationship: suggestedLink.relationship
+            )
+        }
+    }
+
     private func updatedSummary(title: String, options: BinderMetadataEditorOptions) -> BinderDocumentSummary {
         let metadata = BinderDocumentMetadataSummary(
             documentType: options.vocabulary.documentTypes.first(where: { $0.uuid == documentTypeUUID })
@@ -707,6 +767,7 @@ struct DocumentMetadataEditorView: View {
         )
         return BinderDocumentSummary(
             uuid: document.uuid,
+            ownerUuid: document.ownerUuid,
             title: title,
             originalFilename: document.originalFilename,
             mimeType: document.mimeType,

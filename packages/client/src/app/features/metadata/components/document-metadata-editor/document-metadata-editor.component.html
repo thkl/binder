@@ -78,6 +78,26 @@
             >{{ 'editor.customFields' | t }}: {{ suggestedCustomCount() }} suggested</span
           ></label
         >
+        @for (link of pending.suggestedLinks; track link.targetDocumentUuid + ':' + link.relationship) {
+          <label class="suggestion-item suggested-link-item">
+            <input
+              type="checkbox"
+              [checked]="isSuggestionAccepted(suggestedLinkField(link))"
+              (change)="acceptSuggestionField(suggestedLinkField(link))"
+            />
+            <span>
+              <strong>{{ suggestedLinkRelation(link) }}</strong> ·
+              {{ suggestedLinkDocumentName(link) }}
+              <small>{{ link.confidence * 100 | number: '1.0-0' }}% match</small>
+              @if (link.reason) {
+                <small class="suggested-link-reason">{{ link.reason }}</small>
+              }
+            </span>
+          </label>
+        }
+        @if (suggestedLinkError(); as linkError) {
+          <p class="editor-error" role="alert">{{ linkError }}</p>
+        }
         <div class="suggestion-actions">
           <button
             type="button"

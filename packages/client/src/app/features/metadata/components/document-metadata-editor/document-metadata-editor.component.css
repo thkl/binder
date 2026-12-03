@@ -505,6 +505,22 @@ h3 {
   accent-color: var(--color-accent);
 }
 
+.suggested-link-item {
+  align-items: flex-start;
+}
+
+.suggested-link-item input {
+  flex: 0 0 auto;
+  margin-top: 0.12rem;
+}
+
+.suggested-link-item small {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
 .suggestion-actions {
   display: flex;
   gap: 0.55rem;

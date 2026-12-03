@@ -11,6 +11,7 @@ struct DocumentView: View {
     private let onDocumentOpened: ((String, Bool) -> Void)?
     private let onComposeRequested: ((BinderDocumentSummary) -> Void)?
     private let isCombineModeActive: Bool
+    private let currentUserUUID: String?
     @Environment(\.dismiss) private var dismiss
 
     @State private var loadedPDF: PreparedPDFDocument?
@@ -34,7 +35,8 @@ struct DocumentView: View {
         onDocumentDeleted: @escaping (String) -> Void = { _ in },
         onDocumentOpened: ((String, Bool) -> Void)? = nil,
         onComposeRequested: ((BinderDocumentSummary) -> Void)? = nil,
-        isCombineModeActive: Bool = false
+        isCombineModeActive: Bool = false,
+        currentUserUUID: String? = nil
     ) {
         _document = State(initialValue: document)
         self.serverURL = serverURL
@@ -43,6 +45,7 @@ struct DocumentView: View {
         self.onDocumentOpened = onDocumentOpened
         self.onComposeRequested = onComposeRequested
         self.isCombineModeActive = isCombineModeActive
+        self.currentUserUUID = currentUserUUID
     }
 
     private var filename: String {
@@ -76,6 +79,11 @@ struct DocumentView: View {
 
     private var canRequeueDocument: Bool {
         !hasRequeued && ["failed", "ready", "quarantined"].contains(document.status ?? "")
+    }
+
+    private var canManageConnections: Bool {
+        guard let currentUserUUID else { return false }
+        return document.ownerUuid == currentUserUUID
     }
 
     private var isPDFDocument: Bool {
@@ -142,8 +150,17 @@ struct DocumentView: View {
                     .disabled(isCombineModeActive)
                     .accessibilityIdentifier("manage-document-sharing")
 
-                    if canRequeueDocument || canSplitDocument || canComposeDocument || canRotateDocument {
+                    if canRequeueDocument || canSplitDocument || canComposeDocument || canRotateDocument || canManageConnections {
                         Divider()
+                    }
+
+                    if canManageConnections {
+                        Button {
+                            activeSheet = .connections(document)
+                        } label: {
+                            Label("Links & reminders", systemImage: "link")
+                        }
+                        .disabled(isCombineModeActive)
                     }
 
                     if canRequeueDocument {
@@ -212,6 +229,7 @@ struct DocumentView: View {
                 DocumentMetadataSheet(
                     document: document,
                     serverURL: serverURL,
+                    currentUserUUID: currentUserUUID,
                     onCurrentVersionChanged: { currentDocument in
                         self.document = currentDocument
                         onCurrentVersionDeleted(currentDocument)
@@ -222,6 +240,12 @@ struct DocumentView: View {
                     resource: .documents,
                     resourceUUID: documentUUID,
                     serverURL: serverURL
+                )
+            case .connections(let document):
+                DocumentConnectionsView(
+                    document: document,
+                    serverURL: serverURL,
+                    currentUserUUID: currentUserUUID ?? ""
                 )
             case .split(let document):
                 DocumentSplitView(document: document, serverURL: serverURL)
@@ -291,6 +315,7 @@ struct DocumentView: View {
                     serverURL: serverURL,
                     documentUUID: document.uuid
                 )
+                document = latestDocument
                 if latestDocument.status == "quarantined" {
                     throw BinderAPIError.server("This document was quarantined and cannot be opened.")
                 }
@@ -436,6 +461,7 @@ private enum DocumentPDFSheet: Identifiable {
     case share(URL)
     case metadata(BinderDocumentSummary)
     case sharing(String)
+    case connections(BinderDocumentSummary)
     case split(BinderDocumentSummary)
     case compose(BinderDocumentSummary)
     case rotate(BinderDocumentSummary)
@@ -445,6 +471,7 @@ private enum DocumentPDFSheet: Identifiable {
         case .share(let url): "share-\(url.absoluteString)"
         case .metadata(let document): "metadata-\(document.uuid)"
         case .sharing(let uuid): "sharing-\(uuid)"
+        case .connections(let document): "connections-\(document.uuid)"
         case .split(let document): "split-\(document.uuid)"
         case .compose(let document): "compose-\(document.uuid)"
         case .rotate(let document): "rotate-\(document.uuid)"
@@ -468,16 +495,19 @@ private struct DocumentMetadataSheet: View {
     @State private var isDeletingVersion = false
     @State private var navigationPath: [DocumentMetadataRoute] = []
     let serverURL: String
+    let currentUserUUID: String?
     let onCurrentVersionChanged: (BinderDocumentSummary) -> Void
     @Environment(\.dismiss) private var dismiss
 
     init(
         document: BinderDocumentSummary,
         serverURL: String,
+        currentUserUUID: String? = nil,
         onCurrentVersionChanged: @escaping (BinderDocumentSummary) -> Void
     ) {
         _document = State(initialValue: document)
         self.serverURL = serverURL
+        self.currentUserUUID = currentUserUUID
         self.onCurrentVersionChanged = onCurrentVersionChanged
     }
 
@@ -609,7 +639,8 @@ private struct DocumentMetadataSheet: View {
                             onCurrentVersionDeleted: { currentDocument in
                                 document = currentDocument
                                 onCurrentVersionChanged(currentDocument)
-                            }
+                            },
+                            currentUserUUID: currentUserUUID
                         )
                     } else {
                         ContentUnavailableView("Version unavailable", systemImage: "doc.questionmark")
@@ -863,6 +894,417 @@ private struct PDFShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {
         // The activity controller is created for the selected document and does not need updates.
+    }
+}
+
+private struct DocumentConnectionsView: View {
+    let document: BinderDocumentSummary
+    let serverURL: String
+    let currentUserUUID: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var links: [BinderDocumentLink] = []
+    @State private var reminders: [BinderDocumentReminder] = []
+    @State private var candidates: [BinderDocumentLinkTarget] = []
+    @State private var candidateQuery = ""
+    @State private var selectedCandidateUUID = ""
+    @State private var relationship = "related"
+    @State private var reminderDate = Calendar.current.startOfDay(for: .now)
+    @State private var reminderTitle = ""
+    @State private var reminderNote = ""
+    @State private var isLoading = true
+    @State private var isSearching = false
+    @State private var isSavingLink = false
+    @State private var isSavingReminder = false
+    @State private var errorMessage: String?
+
+    private let relationships = [
+        ("related", "Related to"),
+        ("payment-for", "Payment for"),
+        ("warranty-for", "Warranty for"),
+        ("evidence-for", "Evidence for"),
+        ("supersedes", "Supersedes"),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let errorMessage {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Retry") { Task { await loadConnections() } }
+                    }
+                }
+
+                Section {
+                    TextField("Search documents", text: $candidateQuery)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Search for a document to link")
+
+                    if candidateQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 {
+                        if isSearching {
+                            ProgressView("Searching documents…")
+                        } else if candidates.isEmpty {
+                            Text("No matching documents")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(candidates) { candidate in
+                                Button {
+                                    selectedCandidateUUID = candidate.uuid
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(documentDisplayName(candidate.title, filename: candidate.originalFilename))
+                                                .foregroundStyle(.primary)
+                                            if hasTitle(candidate.title) {
+                                                Text(candidate.originalFilename)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        Spacer()
+                                        if selectedCandidateUUID == candidate.uuid {
+                                            Image(systemName: "checkmark")
+                                                .foregroundStyle(Color.accentColor)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            Picker("Relationship", selection: $relationship) {
+                                ForEach(relationships, id: \.0) { value, label in
+                                    Text(label).tag(value)
+                                }
+                            }
+
+                            Button {
+                                Task { await addLink() }
+                            } label: {
+                                if isSavingLink {
+                                    ProgressView("Adding link…")
+                                } else {
+                                    Label("Add link", systemImage: "link.badge.plus")
+                                }
+                            }
+                            .disabled(selectedCandidateUUID.isEmpty || isSavingLink)
+                        }
+                    } else {
+                        Text("Search by title or filename. Enter at least two characters.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Add a related document")
+                }
+
+                Section("Linked documents") {
+                    if isLoading {
+                        ProgressView("Loading links…")
+                    } else if links.isEmpty {
+                        Text("No linked documents yet")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(links) { link in
+                            NavigationLink {
+                                DocumentView(
+                                    document: link.linkedDocument.documentSummary(),
+                                    serverURL: serverURL,
+                                    currentUserUUID: currentUserUUID
+                                )
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(linkRelationLabel(link))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    Text(documentDisplayName(link.linkedDocument.title, filename: link.linkedDocument.originalFilename))
+                                        .foregroundStyle(.primary)
+                                    if hasTitle(link.linkedDocument.title) {
+                                        Text(link.linkedDocument.originalFilename)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .padding(.vertical, 3)
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    Task { await removeLink(link) }
+                                } label: {
+                                    Label("Remove", systemImage: "link.badge.minus")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    TextField("Reminder", text: $reminderTitle)
+                        .textInputAutocapitalization(.sentences)
+                    DatePicker("Remind me on", selection: $reminderDate, displayedComponents: .date)
+                    TextField("Note (optional)", text: $reminderNote, axis: .vertical)
+                        .lineLimit(2...4)
+                    Button {
+                        Task { await addReminder() }
+                    } label: {
+                        if isSavingReminder {
+                            ProgressView("Adding reminder…")
+                        } else {
+                            Label("Add reminder", systemImage: "bell.badge.plus")
+                        }
+                    }
+                    .disabled(reminderTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSavingReminder)
+                } header: {
+                    Text("Create a reminder")
+                }
+
+                Section("Document reminders") {
+                    if isLoading {
+                        ProgressView("Loading reminders…")
+                    } else if reminders.isEmpty {
+                        Text("No reminders for this document")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(reminders) { reminder in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(reminder.title)
+                                    .font(.body.weight(.medium))
+                                    .strikethrough(reminder.completed)
+                                HStack(spacing: 6) {
+                                    Text(Self.displayDate(reminder.reminderDate))
+                                    if isOverdue(reminder) {
+                                        Text("Overdue")
+                                            .fontWeight(.semibold)
+                                    }
+                                    if reminder.completed {
+                                        Text("Completed")
+                                    }
+                                }
+                                .font(.caption)
+                                .foregroundStyle(isOverdue(reminder) ? .red : .secondary)
+                                if !reminder.note.isEmpty {
+                                    Text(reminder.note)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .padding(.vertical, 3)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button {
+                                    Task { await setReminder(reminder, completed: !reminder.completed) }
+                                } label: {
+                                    Label(
+                                        reminder.completed ? "Reopen" : "Complete",
+                                        systemImage: reminder.completed ? "arrow.uturn.backward" : "checkmark"
+                                    )
+                                }
+                                .tint(reminder.completed ? .orange : .green)
+
+                                Button(role: .destructive) {
+                                    Task { await removeReminder(reminder) }
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Links & reminders")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .refreshable { await loadConnections() }
+            .task { await loadConnections() }
+            .task(id: candidateQuery) { await searchCandidates() }
+        }
+    }
+
+    @MainActor
+    private func loadConnections() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        async let fetchedLinks = BinderAPI.shared.documentLinks(serverURL: serverURL, documentUUID: document.uuid)
+        async let fetchedReminders = BinderAPI.shared.documentReminders(serverURL: serverURL, documentUUID: document.uuid)
+        do {
+            links = try await fetchedLinks
+            reminders = try await fetchedReminders
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func searchCandidates() async {
+        let query = candidateQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        selectedCandidateUUID = ""
+        candidates = []
+        guard query.count >= 2 else {
+            isSearching = false
+            return
+        }
+        isSearching = true
+        defer { isSearching = false }
+        do {
+            try await Task.sleep(for: .milliseconds(250))
+            let results = try await BinderAPI.shared.documentLinkCandidates(
+                serverURL: serverURL,
+                documentUUID: document.uuid,
+                query: query
+            )
+            guard !Task.isCancelled, candidateQuery.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
+            candidates = results
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func addLink() async {
+        guard !selectedCandidateUUID.isEmpty else { return }
+        isSavingLink = true
+        errorMessage = nil
+        defer { isSavingLink = false }
+        do {
+            links = try await BinderAPI.shared.addDocumentLink(
+                serverURL: serverURL,
+                documentUUID: document.uuid,
+                targetDocumentUUID: selectedCandidateUUID,
+                relationship: relationship
+            )
+            candidateQuery = ""
+            selectedCandidateUUID = ""
+            candidates = []
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func removeLink(_ link: BinderDocumentLink) async {
+        errorMessage = nil
+        do {
+            try await BinderAPI.shared.removeDocumentLink(
+                serverURL: serverURL,
+                documentUUID: document.uuid,
+                linkUUID: link.uuid
+            )
+            links.removeAll { $0.uuid == link.uuid }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func addReminder() async {
+        let title = reminderTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        isSavingReminder = true
+        errorMessage = nil
+        defer { isSavingReminder = false }
+        do {
+            _ = try await BinderAPI.shared.addDocumentReminder(
+                serverURL: serverURL,
+                documentUUID: document.uuid,
+                reminderDate: Self.apiDate(reminderDate),
+                title: title,
+                note: reminderNote.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+            reminderTitle = ""
+            reminderNote = ""
+            reminderDate = Calendar.current.startOfDay(for: .now)
+            reminders = try await BinderAPI.shared.documentReminders(
+                serverURL: serverURL,
+                documentUUID: document.uuid
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func setReminder(_ reminder: BinderDocumentReminder, completed: Bool) async {
+        errorMessage = nil
+        do {
+            let updated = try await BinderAPI.shared.setDocumentReminderCompleted(
+                serverURL: serverURL,
+                reminderUUID: reminder.uuid,
+                completed: completed
+            )
+            if let index = reminders.firstIndex(where: { $0.uuid == reminder.uuid }) {
+                reminders[index] = updated
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func removeReminder(_ reminder: BinderDocumentReminder) async {
+        errorMessage = nil
+        do {
+            try await BinderAPI.shared.removeDocumentReminder(serverURL: serverURL, reminderUUID: reminder.uuid)
+            reminders.removeAll { $0.uuid == reminder.uuid }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func linkRelationLabel(_ link: BinderDocumentLink) -> String {
+        switch (link.direction, link.relationship) {
+        case (_, "related"): "Related to"
+        case ("incoming", "payment-for"): "Paid by"
+        case ("incoming", "warranty-for"): "Has warranty"
+        case ("incoming", "evidence-for"): "Supported by"
+        case ("incoming", "supersedes"): "Superseded by"
+        case (_, "payment-for"): "Payment for"
+        case (_, "warranty-for"): "Warranty for"
+        case (_, "evidence-for"): "Evidence for"
+        case (_, "supersedes"): "Supersedes"
+        default: "Related to"
+        }
+    }
+
+    private func documentDisplayName(_ title: String?, filename: String) -> String {
+        guard let title else { return filename }
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedTitle.isEmpty ? filename : trimmedTitle
+    }
+
+    private func hasTitle(_ title: String?) -> Bool {
+        !(title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    private func isOverdue(_ reminder: BinderDocumentReminder) -> Bool {
+        !reminder.completed && reminder.reminderDate < Self.apiDate(.now)
+    }
+
+    private static func apiDate(_ date: Date) -> String {
+        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
+    }
+
+    private static func displayDate(_ value: String) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: value) else { return value }
+        return date.formatted(date: .abbreviated, time: .omitted)
     }
 }
 

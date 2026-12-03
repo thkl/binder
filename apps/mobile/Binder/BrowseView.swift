@@ -35,6 +35,11 @@ struct BrowseView: View {
                             collectionRow("All Documents", symbol: "doc.on.doc", kind: .all)
                             collectionRow("Docs without folders", symbol: "tray", kind: .unassigned)
                             collectionRow("New Docs", symbol: "sparkle", kind: .new)
+                            NavigationLink {
+                                UpcomingRemindersView(model: model)
+                            } label: {
+                                Label("Reminders", systemImage: "bell")
+                            }
                         }
 
                         if rootFolders.isEmpty {
@@ -286,7 +291,8 @@ private struct BrowseDocumentListView: View {
                                         if kind == .new && !isNew {
                                             documents.removeAll { $0.uuid == openedUUID }
                                         }
-                                    }
+                                    },
+                                    currentUserUUID: model.user?.uuid
                                 )
                             } label: {
                                 DocumentListRow(document: document, serverURL: model.serverURL)
@@ -914,7 +920,8 @@ private struct FolderContentsView: View {
                             }
                         },
                         onComposeRequested: beginComposeSelection,
-                        isCombineModeActive: isSelectingComposeSources
+                        isCombineModeActive: isSelectingComposeSources,
+                        currentUserUUID: model.user?.uuid
                     )
                 } label: {
                     DocumentListRow(document: document, serverURL: model.serverURL)
@@ -1560,4 +1567,196 @@ private enum DocumentIntakeQueue {
         }
     }
 
+}
+
+private struct UpcomingRemindersView: View {
+    @ObservedObject var model: AuthViewModel
+    @State private var reminders: [BinderDocumentReminder] = []
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+    @State private var completingUUID: String?
+
+    var body: some View {
+        List {
+            if let errorMessage {
+                Section {
+                    ErrorBanner(message: errorMessage) {
+                        Task { await loadReminders() }
+                    }
+                }
+            }
+
+            Section("Upcoming") {
+                if isLoading && reminders.isEmpty {
+                    ProgressView("Loading reminders…")
+                } else if reminders.isEmpty {
+                    ContentUnavailableView(
+                        "No upcoming reminders",
+                        systemImage: "checkmark.circle",
+                        description: Text("Add a reminder from a document’s Links & reminders menu.")
+                    )
+                    .listRowBackground(Color.clear)
+                } else {
+                    ForEach(reminders) { reminder in
+                        HStack(spacing: 12) {
+                            NavigationLink {
+                                ReminderDocumentDestination(reminder: reminder, model: model)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(reminder.title)
+                                        .font(.body.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    Text(Self.documentName(title: reminder.documentTitle, filename: reminder.originalFilename))
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                    HStack(spacing: 6) {
+                                        Text(Self.displayDate(reminder.reminderDate))
+                                        if Self.isOverdue(reminder.reminderDate) {
+                                            Text("Overdue")
+                                                .fontWeight(.semibold)
+                                                .foregroundStyle(.red)
+                                        }
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(Self.isOverdue(reminder.reminderDate) ? .red : .secondary)
+                                    if !reminder.note.isEmpty {
+                                        Text(reminder.note)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                Task { await complete(reminder) }
+                            } label: {
+                                if completingUUID == reminder.uuid {
+                                    ProgressView()
+                                        .frame(width: 40, height: 44)
+                                } else {
+                                    Image(systemName: "checkmark.circle")
+                                        .font(.title3)
+                                        .frame(width: 40, height: 44)
+                                }
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(completingUUID != nil)
+                            .accessibilityLabel("Complete reminder")
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Reminders")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await loadReminders() }
+        .task { await loadReminders() }
+    }
+
+    @MainActor
+    private func loadReminders() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            reminders = try await BinderAPI.shared
+                .documentReminders(serverURL: model.serverURL)
+                .filter { !$0.completed }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func complete(_ reminder: BinderDocumentReminder) async {
+        completingUUID = reminder.uuid
+        errorMessage = nil
+        defer { completingUUID = nil }
+        do {
+            _ = try await BinderAPI.shared.setDocumentReminderCompleted(
+                serverURL: model.serverURL,
+                reminderUUID: reminder.uuid,
+                completed: true
+            )
+            reminders.removeAll { $0.uuid == reminder.uuid }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private static func displayDate(_ value: String) -> String {
+        let input = DateFormatter()
+        input.calendar = Calendar(identifier: .gregorian)
+        input.locale = Locale(identifier: "en_US_POSIX")
+        input.dateFormat = "yyyy-MM-dd"
+        guard let date = input.date(from: value) else { return value }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    private static func documentName(title: String?, filename: String) -> String {
+        let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmedTitle.isEmpty ? filename : trimmedTitle
+    }
+
+    private static func isOverdue(_ value: String) -> Bool {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar.current
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: .now) > value
+    }
+}
+
+private struct ReminderDocumentDestination: View {
+    let reminder: BinderDocumentReminder
+    @ObservedObject var model: AuthViewModel
+    @State private var document: BinderDocumentSummary?
+    @State private var errorMessage: String?
+    @State private var isLoading = true
+
+    var body: some View {
+        Group {
+            if let document {
+                DocumentView(
+                    document: document,
+                    serverURL: model.serverURL,
+                    currentUserUUID: model.user?.uuid
+                )
+            } else if isLoading {
+                ProgressView("Loading document…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ContentUnavailableView {
+                    Label("Couldn’t open document", systemImage: "doc.questionmark")
+                } description: {
+                    Text(errorMessage ?? "Check your connection and try again.")
+                } actions: {
+                    Button("Retry") { Task { await loadDocument() } }
+                }
+            }
+        }
+        .task { await loadDocument() }
+    }
+
+    @MainActor
+    private func loadDocument() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            document = try await BinderAPI.shared.documentSummary(
+                serverURL: model.serverURL,
+                documentUUID: reminder.documentUuid
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
 }

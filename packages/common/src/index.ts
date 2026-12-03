@@ -728,6 +728,25 @@ export type ClassificationFeedbackField = z.infer<typeof ClassificationFeedbackF
 export const ClassificationSuggestionSourceSchema = z.enum(['ai', 'feedback', 'mixed']);
 export type ClassificationSuggestionSource = z.infer<typeof ClassificationSuggestionSourceSchema>;
 
+export const DocumentLinkRelationshipSchema = z.enum([
+  'related',
+  'payment-for',
+  'warranty-for',
+  'evidence-for',
+  'supersedes',
+]);
+export type DocumentLinkRelationship = z.infer<typeof DocumentLinkRelationshipSchema>;
+
+export const SuggestedDocumentLinkSchema = z.object({
+  targetDocumentUuid: z.uuid(),
+  targetTitle: z.string().nullable().default(null),
+  targetOriginalFilename: z.string().nullable().default(null),
+  relationship: DocumentLinkRelationshipSchema,
+  confidence: z.number().min(0).max(1).default(0),
+  reason: z.string().trim().max(500).default(''),
+});
+export type SuggestedDocumentLink = z.infer<typeof SuggestedDocumentLinkSchema>;
+
 export const DocumentTitleSuggestionSchema = z.object({
   suggestedTitle: z.string().trim().min(1).max(255),
   confidence: z.number().min(0).max(1),
@@ -737,6 +756,7 @@ export const DocumentTitleSuggestionSchema = z.object({
   categoryUuid: z.uuid().nullable().default(null),
   tagUuids: z.array(z.uuid()).max(50).default([]),
   custom: z.record(z.string(), z.unknown()).default({}),
+  suggestedLinks: z.array(SuggestedDocumentLinkSchema).max(5).default([]),
   classificationSource: ClassificationSuggestionSourceSchema.default('ai'),
   feedbackFields: z.array(ClassificationFeedbackFieldSchema).max(10).default([]),
 });
@@ -1861,15 +1881,6 @@ export const SetDocumentMetadataInputSchema = z.object({
 export type SetDocumentMetadataInput = z.infer<typeof SetDocumentMetadataInputSchema>;
 
 /** Supported directions for explicitly linking two documents. */
-export const DocumentLinkRelationshipSchema = z.enum([
-  'related',
-  'payment-for',
-  'warranty-for',
-  'evidence-for',
-  'supersedes',
-]);
-export type DocumentLinkRelationship = z.infer<typeof DocumentLinkRelationshipSchema>;
-
 export const DocumentLinkDirectionSchema = z.enum(['outgoing', 'incoming']);
 
 export const DocumentLinkTargetSchema = z.object({

@@ -16,10 +16,12 @@ import type {
   DocumentTitleSuggestion,
   FolderNode,
   Issuer,
+  SuggestedDocumentLink,
   UpdateIssuerInput,
 } from '@binder/common';
 import { MetadataService } from '../../services/metadata.service';
 import { DocumentsService } from '../../../documents/services/documents.service';
+import { DocumentLinksService } from '../../../documents/services/document-links.service';
 import { FoldersService } from '../../../documents/services/folders.service';
 import { I18nService, TranslatePipe } from '../../../../common/i18n/i18n.service';
 
@@ -44,6 +46,7 @@ export class DocumentMetadataEditorComponent {
   readonly closeRequest = output<void>();
   readonly metadata = inject(MetadataService);
   readonly documents = inject(DocumentsService);
+  readonly documentLinks = inject(DocumentLinksService);
   readonly folders = inject(FoldersService);
   readonly i18n = inject(I18nService);
   readonly documentTypeUuid = signal('');
@@ -60,6 +63,7 @@ export class DocumentMetadataEditorComponent {
   readonly newTagName = signal('');
   readonly tagSearch = signal('');
   readonly acceptedSuggestionFields = signal<Set<string>>(new Set());
+  readonly suggestedLinkError = signal<string | null>(null);
   private readonly inputSuggestion = signal<DocumentTitleSuggestion | null>(null);
   private readonly serverSuggestion = signal<DocumentTitleSuggestion | null>(null);
   private applyingAllSuggestion = false;
@@ -174,6 +178,7 @@ export class DocumentMetadataEditorComponent {
   }
 
   async save(): Promise<boolean> {
+    this.suggestedLinkError.set(null);
     const document = this.documentData();
     const title = this.title().trim();
     const currentTitle = document?.title?.trim() || document?.originalFilename?.trim() || '';
@@ -235,6 +240,7 @@ export class DocumentMetadataEditorComponent {
         );
         if (!foldersSaved) return false;
       }
+      if (!(await this.createAcceptedSuggestedLinks(this.activeSuggestion()))) return false;
       const persistedFolders = await this.folders.listForDocument(this.documentUuid());
       this.applyMetadata(persistedMetadata);
       this.applyFolderSelection(persistedFolders);
@@ -309,6 +315,7 @@ export class DocumentMetadataEditorComponent {
     if (suggestion.issuerUuid || suggestion.suggestedIssuer) fields.push('issuerUuid');
     if (suggestion.tagUuids.length > 0) fields.push('tagUuids');
     if (Object.keys(suggestion.custom).length > 0) fields.push('custom');
+    fields.push(...suggestion.suggestedLinks.map((link) => this.suggestedLinkField(link)));
     this.applyingAllSuggestion = true;
     try {
       for (const field of fields) {
@@ -352,6 +359,18 @@ export class DocumentMetadataEditorComponent {
     return this.acceptedSuggestionFields().has(field);
   }
 
+  suggestedLinkField(link: SuggestedDocumentLink): string {
+    return `suggestedLink:${link.targetDocumentUuid}:${link.relationship}`;
+  }
+
+  suggestedLinkRelation(link: SuggestedDocumentLink): string {
+    return this.i18n.t(`documentLinks.relation.${link.relationship}`);
+  }
+
+  suggestedLinkDocumentName(link: SuggestedDocumentLink): string {
+    return link.targetTitle?.trim() || link.targetOriginalFilename?.trim() || link.targetDocumentUuid;
+  }
+
   suggestedTypeName(uuid: string | null): string {
     const item = this.metadata
       .vocabulary()
@@ -384,6 +403,34 @@ export class DocumentMetadataEditorComponent {
   suggestedCustomCount(): number {
     const suggestion = this.activeSuggestion();
     return suggestion ? Object.keys(suggestion.custom).length : 0;
+  }
+
+  private async createAcceptedSuggestedLinks(
+    suggestion: DocumentTitleSuggestion | null,
+  ): Promise<boolean> {
+    const acceptedLinks = (suggestion?.suggestedLinks ?? []).filter((link) =>
+      this.acceptedSuggestionFields().has(this.suggestedLinkField(link)),
+    );
+    if (acceptedLinks.length === 0) return true;
+
+    try {
+      let existingLinks = await this.documentLinks.list(this.documentUuid());
+      for (const link of acceptedLinks) {
+        if (existingLinks.some((existing) => existing.linkedDocument.uuid === link.targetDocumentUuid)) {
+          continue;
+        }
+        existingLinks = await this.documentLinks.create(this.documentUuid(), {
+          targetDocumentUuid: link.targetDocumentUuid,
+          relationship: link.relationship,
+        });
+      }
+      return true;
+    } catch (error) {
+      this.suggestedLinkError.set(
+        error instanceof Error ? error.message : 'The suggested document link could not be saved.',
+      );
+      return false;
+    }
   }
 
   private applyMetadata(current: DocumentMetadata): void {

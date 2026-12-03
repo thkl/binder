@@ -115,7 +115,15 @@ export class InboxService {
                   confidence: suggestion.confidence,
                   appliedFields: result.appliedFields,
                 });
-                await this.documents.clearSuggestion(item.ownerUuid, item.documentUuid, false);
+                if (suggestion.suggestedLinks.length === 0) {
+                  await this.documents.clearSuggestion(item.ownerUuid, item.documentUuid, false);
+                } else {
+                  this.logger.info('Keeping suggested document links for manual review', {
+                    inboxItemUuid: item.uuid,
+                    documentUuid: item.documentUuid,
+                    suggestedLinkCount: suggestion.suggestedLinks.length,
+                  });
+                }
               } else {
                 this.logger.info('Inbox AI suggestion kept for manual review', {
                   inboxItemUuid: item.uuid,
@@ -172,6 +180,7 @@ export class InboxService {
       if (suggestion.issuerUuid) fields.push('issuer');
       if (suggestion.tagUuids.length > 0) fields.push('tags');
       if (Object.keys(suggestion.custom).length > 0) fields.push('custom');
+      if (suggestion.suggestedLinks.length > 0) fields.push('links');
       await this.audit.record({
         documentUuid,
         ownerUuid,

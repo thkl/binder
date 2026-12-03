@@ -21,6 +21,7 @@ import { DocumentBulkMetadataService } from './service/document-bulk-metadata.se
 import { CalendarStoreModule } from '../calendar/calendar.store.module';
 import { ClassificationFeedbackServiceModule } from '../classification-feedback/classification-feedback.service.module';
 import { SharingServiceModule } from '../sharing/sharing.service.module';
+import { DocumentLinksStoreModule } from '../document-links/document-links.store.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { SharingServiceModule } from '../sharing/sharing.service.module';
     CalendarStoreModule,
     ClassificationFeedbackServiceModule,
     SharingServiceModule,
+    DocumentLinksStoreModule,
   ],
   providers: [
     DocumentService,

@@ -112,7 +112,8 @@ struct SignedInView: View {
                                                 let previousCount = results.count
                                                 results.removeAll { $0.document.uuid == deletedUUID }
                                                 if results.count < previousCount { resultCount = max(0, resultCount - 1) }
-                                            }
+                                            },
+                                            currentUserUUID: model.user?.uuid
                                         )
                                     } label: {
                                         DocumentListRow(

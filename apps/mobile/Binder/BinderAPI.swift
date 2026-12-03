@@ -97,6 +97,7 @@ struct BinderSearchResult: Decodable, Identifiable {
 
 struct BinderDocumentSummary: Decodable, Identifiable {
     let uuid: String
+    let ownerUuid: String?
     let title: String?
     let originalFilename: String
     let mimeType: String?
@@ -107,6 +108,56 @@ struct BinderDocumentSummary: Decodable, Identifiable {
     let versionNumber: Int?
     let versionParentUuid: String?
     let createdAt: String?
+
+    var id: String { uuid }
+}
+
+struct BinderDocumentLinkTarget: Decodable, Identifiable {
+    let uuid: String
+    let title: String?
+    let originalFilename: String
+
+    var id: String { uuid }
+
+    func documentSummary() -> BinderDocumentSummary {
+        BinderDocumentSummary(
+            uuid: uuid,
+            ownerUuid: nil,
+            title: title,
+            originalFilename: originalFilename,
+            mimeType: nil,
+            pageCount: nil,
+            metadataSummary: nil,
+            status: nil,
+            isNew: nil,
+            versionNumber: nil,
+            versionParentUuid: nil,
+            createdAt: nil
+        )
+    }
+}
+
+struct BinderDocumentLink: Decodable, Identifiable {
+    let uuid: String
+    let linkedDocument: BinderDocumentLinkTarget
+    let direction: String
+    let relationship: String
+    let createdAt: String
+
+    var id: String { uuid }
+}
+
+struct BinderDocumentReminder: Decodable, Identifiable {
+    let uuid: String
+    let documentUuid: String
+    let documentTitle: String?
+    let originalFilename: String
+    let reminderDate: String
+    let title: String
+    let note: String
+    let completed: Bool
+    let createdAt: String
+    let updatedAt: String
 
     var id: String { uuid }
 }
@@ -129,6 +180,17 @@ struct BinderAISuggestedIssuer: Decodable {
     let custom: [String: BinderMetadataValue]?
 }
 
+struct BinderAISuggestedLink: Decodable, Identifiable {
+    let targetDocumentUuid: String
+    let targetTitle: String?
+    let targetOriginalFilename: String?
+    let relationship: String
+    let confidence: Double
+    let reason: String
+
+    var id: String { "\(targetDocumentUuid):\(relationship)" }
+}
+
 struct BinderAISuggestion: Decodable {
     let suggestedTitle: String
     let confidence: Double
@@ -138,6 +200,7 @@ struct BinderAISuggestion: Decodable {
     let categoryUuid: String?
     let tagUuids: [String]
     let custom: [String: BinderMetadataValue]
+    let suggestedLinks: [BinderAISuggestedLink]?
     let classificationSource: String?
     let feedbackFields: [String]?
 }
@@ -373,6 +436,33 @@ private struct FolderMutationEnvelope: Decodable {
 
 private struct DocumentListEnvelope: Decodable {
     let data: BinderFolderDocumentPage
+}
+
+private struct BinderItemsEnvelope<Item: Decodable>: Decodable {
+    let data: Items
+
+    struct Items: Decodable {
+        let items: [Item]
+    }
+}
+
+private struct BinderDocumentReminderEnvelope: Decodable {
+    let data: BinderDocumentReminder
+}
+
+private struct CreateDocumentLinkPayload: Encodable {
+    let targetDocumentUuid: String
+    let relationship: String
+}
+
+private struct CreateDocumentReminderPayload: Encodable {
+    let reminderDate: String
+    let title: String
+    let note: String
+}
+
+private struct SetDocumentReminderCompletedPayload: Encodable {
+    let completed: Bool
 }
 
 private struct DocumentSummaryEnvelope: Decodable {
@@ -1121,6 +1211,128 @@ final class BinderAPI {
     func documentSummary(serverURL: String, documentUUID: String) async throws -> BinderDocumentSummary {
         let (data, _) = try await request(path: "documents/\(documentUUID)", serverURL: serverURL)
         return try JSONDecoder().decode(DocumentSummaryEnvelope.self, from: data).data
+    }
+
+    func documentLinks(serverURL: String, documentUUID: String) async throws -> [BinderDocumentLink] {
+        let (data, _) = try await request(
+            path: "documents/\(documentUUID)/links",
+            serverURL: serverURL
+        )
+        return try JSONDecoder()
+            .decode(BinderItemsEnvelope<BinderDocumentLink>.self, from: data)
+            .data.items
+    }
+
+    func documentLinkCandidates(
+        serverURL: String,
+        documentUUID: String,
+        query: String
+    ) async throws -> [BinderDocumentLinkTarget] {
+        var request = try makeRequest(
+            path: "documents/\(documentUUID)/link-candidates",
+            serverURL: serverURL,
+            method: "GET"
+        )
+        guard let url = request.url,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            throw BinderAPIError.invalidServerURL
+        }
+        components.queryItems = [URLQueryItem(name: "q", value: query)]
+        guard let candidatesURL = components.url else { throw BinderAPIError.invalidServerURL }
+        request.url = candidatesURL
+        let (data, response) = try await urlSession.data(for: request)
+        try absorbSessionCookie(from: response, for: request)
+        try validate(response, data: data)
+        return try JSONDecoder()
+            .decode(BinderItemsEnvelope<BinderDocumentLinkTarget>.self, from: data)
+            .data.items
+    }
+
+    func addDocumentLink(
+        serverURL: String,
+        documentUUID: String,
+        targetDocumentUUID: String,
+        relationship: String
+    ) async throws -> [BinderDocumentLink] {
+        let data = try await mutate(
+            path: "documents/\(documentUUID)/links",
+            serverURL: serverURL,
+            method: "POST",
+            payload: CreateDocumentLinkPayload(
+                targetDocumentUuid: targetDocumentUUID,
+                relationship: relationship
+            )
+        )
+        return try JSONDecoder()
+            .decode(BinderItemsEnvelope<BinderDocumentLink>.self, from: data)
+            .data.items
+    }
+
+    func removeDocumentLink(
+        serverURL: String,
+        documentUUID: String,
+        linkUUID: String
+    ) async throws {
+        _ = try await mutate(
+            path: "documents/\(documentUUID)/links/\(linkUUID)",
+            serverURL: serverURL,
+            method: "DELETE",
+            payload: EmptyMutationPayload()
+        )
+    }
+
+    func documentReminders(
+        serverURL: String,
+        documentUUID: String? = nil
+    ) async throws -> [BinderDocumentReminder] {
+        let path = documentUUID.map { "reminders/documents/\($0)" } ?? "reminders"
+        let (data, _) = try await request(path: path, serverURL: serverURL)
+        return try JSONDecoder()
+            .decode(BinderItemsEnvelope<BinderDocumentReminder>.self, from: data)
+            .data.items
+    }
+
+    func addDocumentReminder(
+        serverURL: String,
+        documentUUID: String,
+        reminderDate: String,
+        title: String,
+        note: String
+    ) async throws -> BinderDocumentReminder {
+        let data = try await mutate(
+            path: "reminders/documents/\(documentUUID)",
+            serverURL: serverURL,
+            method: "POST",
+            payload: CreateDocumentReminderPayload(
+                reminderDate: reminderDate,
+                title: title,
+                note: note
+            )
+        )
+        return try JSONDecoder().decode(BinderDocumentReminderEnvelope.self, from: data).data
+    }
+
+    func setDocumentReminderCompleted(
+        serverURL: String,
+        reminderUUID: String,
+        completed: Bool
+    ) async throws -> BinderDocumentReminder {
+        let data = try await mutate(
+            path: "reminders/\(reminderUUID)",
+            serverURL: serverURL,
+            method: "PUT",
+            payload: SetDocumentReminderCompletedPayload(completed: completed)
+        )
+        return try JSONDecoder().decode(BinderDocumentReminderEnvelope.self, from: data).data
+    }
+
+    func removeDocumentReminder(serverURL: String, reminderUUID: String) async throws {
+        _ = try await mutate(
+            path: "reminders/\(reminderUUID)",
+            serverURL: serverURL,
+            method: "DELETE",
+            payload: EmptyMutationPayload()
+        )
     }
 
     func markDocumentOpened(serverURL: String, documentUUID: String) async throws -> Bool {
