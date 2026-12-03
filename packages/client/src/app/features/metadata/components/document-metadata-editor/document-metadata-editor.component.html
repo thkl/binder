@@ -78,7 +78,10 @@
             >{{ 'editor.customFields' | t }}: {{ suggestedCustomCount() }} suggested</span
           ></label
         >
-        @for (link of pending.suggestedLinks; track link.targetDocumentUuid + ':' + link.relationship) {
+        @for (
+          link of pending.suggestedLinks;
+          track link.targetDocumentUuid + ':' + link.relationship
+        ) {
           <label class="suggestion-item suggested-link-item">
             <input
               type="checkbox"

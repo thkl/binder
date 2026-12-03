@@ -209,11 +209,15 @@ export class TitleSuggestionService {
       custom: safeCustom,
       suggestedLinks: suggestion.suggestedLinks.flatMap((link) => {
         const target = linkContext.targetByUuid.get(link.targetDocumentUuid);
-        return target ? [{
-          ...link,
-          targetTitle: target.title,
-          targetOriginalFilename: target.originalFilename,
-        }] : [];
+        return target
+          ? [
+              {
+                ...link,
+                targetTitle: target.title,
+                targetOriginalFilename: target.originalFilename,
+              },
+            ]
+          : [];
       }),
     };
     let finalSuggestion = safeSuggestion;
@@ -250,25 +254,34 @@ export class TitleSuggestionService {
     const alreadyLinkedTargetUuids = new Set(
       recentLinks
         .filter(
-          (link) => link.sourceDocumentUuid === documentUuid || link.targetDocumentUuid === documentUuid,
+          (link) =>
+            link.sourceDocumentUuid === documentUuid || link.targetDocumentUuid === documentUuid,
         )
         .map((link) =>
-          link.sourceDocumentUuid === documentUuid ? link.targetDocumentUuid : link.sourceDocumentUuid,
+          link.sourceDocumentUuid === documentUuid
+            ? link.targetDocumentUuid
+            : link.sourceDocumentUuid,
         ),
     );
     const eligibleLinks = recentLinks.filter(
-      (link) => link.sourceDocumentUuid !== documentUuid && link.targetDocumentUuid !== documentUuid,
+      (link) =>
+        link.sourceDocumentUuid !== documentUuid && link.targetDocumentUuid !== documentUuid,
     );
     const documentUuids = [
-      ...new Set(eligibleLinks.flatMap((link) => [link.sourceDocumentUuid, link.targetDocumentUuid])),
+      ...new Set(
+        eligibleLinks.flatMap((link) => [link.sourceDocumentUuid, link.targetDocumentUuid]),
+      ),
     ];
     const documents = await this.documents.findOwnedByUuids(ownerUuid, documentUuids);
     const documentsByUuid = new Map(documents.map((item) => [item.uuid, item]));
-    const patterns = new Map<string, {
-      target: NonNullable<ReturnType<typeof documentsByUuid.get>>;
-      relationship: string;
-      sourceExamples: Array<{ title: string; originalFilename: string }>;
-    }>();
+    const patterns = new Map<
+      string,
+      {
+        target: NonNullable<ReturnType<typeof documentsByUuid.get>>;
+        relationship: string;
+        sourceExamples: Array<{ title: string; originalFilename: string }>;
+      }
+    >();
 
     for (const link of eligibleLinks) {
       const source = documentsByUuid.get(link.sourceDocumentUuid);
@@ -292,13 +305,18 @@ export class TitleSuggestionService {
     const selectedPatterns = [...patterns.values()]
       .filter((pattern) => !alreadyLinkedTargetUuids.has(pattern.target.uuid))
       .slice(0, 40);
-    const targets = [...new Map(
-      selectedPatterns.map(({ target }) => [target.uuid, {
-        uuid: target.uuid,
-        title: target.title,
-        originalFilename: target.originalFilename,
-      }]),
-    ).values()];
+    const targets = [
+      ...new Map(
+        selectedPatterns.map(({ target }) => [
+          target.uuid,
+          {
+            uuid: target.uuid,
+            title: target.title,
+            originalFilename: target.originalFilename,
+          },
+        ]),
+      ).values(),
+    ];
 
     return {
       targets,

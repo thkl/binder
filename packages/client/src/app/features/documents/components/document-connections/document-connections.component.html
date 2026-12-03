@@ -43,18 +43,19 @@
           </label>
           <label>
             <span>{{ 'documentLinks.relationshipLabel' | t }}</span>
-            <select
-              [value]="relationship()"
-              (change)="relationship.set($any($event.target).value)"
-            >
+            <select [value]="relationship()" (change)="relationship.set($any($event.target).value)">
               @for (relation of relations; track relation) {
                 <option [value]="relation">
-                  {{ ('documentLinks.relation.' + relation) | t }}
+                  {{ 'documentLinks.relation.' + relation | t }}
                 </option>
               }
             </select>
           </label>
-          <button type="submit" class="primary-button" [disabled]="!candidateUuid() || savingLink()">
+          <button
+            type="submit"
+            class="primary-button"
+            [disabled]="!candidateUuid() || savingLink()"
+          >
             {{ savingLink() ? ('documentLinks.linking' | t) : ('documentLinks.add' | t) }}
           </button>
         } @else {
@@ -75,8 +76,11 @@
               <strong>{{ relationLabel(link) }}</strong>
               <a
                 href=""
-                (click)="$event.preventDefault(); linkedDocumentSelected.emit(link.linkedDocument.uuid)"
-              >{{ link.linkedDocument.title || link.linkedDocument.originalFilename }}</a>
+                (click)="
+                  $event.preventDefault(); linkedDocumentSelected.emit(link.linkedDocument.uuid)
+                "
+                >{{ link.linkedDocument.title || link.linkedDocument.originalFilename }}</a
+              >
               @if (link.linkedDocument.title) {
                 <small>{{ link.linkedDocument.originalFilename }}</small>
               }
@@ -135,7 +139,11 @@
           [placeholder]="'documentReminders.notePlaceholder' | t"
         />
       </label>
-      <button type="submit" class="primary-button" [disabled]="!reminderTitle().trim() || savingReminder()">
+      <button
+        type="submit"
+        class="primary-button"
+        [disabled]="!reminderTitle().trim() || savingReminder()"
+      >
         {{ savingReminder() ? ('documentReminders.saving' | t) : ('documentReminders.add' | t) }}
       </button>
     </form>
@@ -145,11 +153,16 @@
     } @else {
       <ul class="connection-list reminder-list">
         @for (reminder of reminders(); track reminder.uuid) {
-          <li [class.completed]="reminder.completed" [class.overdue]="isOverdue(reminder.reminderDate, reminder.completed)">
+          <li
+            [class.completed]="reminder.completed"
+            [class.overdue]="isOverdue(reminder.reminderDate, reminder.completed)"
+          >
             <div class="connection-copy">
               <strong>{{ reminder.title }}</strong>
               <span>{{ formatDate(reminder.reminderDate) }}</span>
-              @if (reminder.note) { <small>{{ reminder.note }}</small> }
+              @if (reminder.note) {
+                <small>{{ reminder.note }}</small>
+              }
               @if (isOverdue(reminder.reminderDate, reminder.completed)) {
                 <small class="overdue-label">{{ 'documentReminders.overdue' | t }}</small>
               }
@@ -160,7 +173,10 @@
                 class="quiet-button"
                 (click)="setReminderCompleted(reminder, !reminder.completed)"
               >
-                {{ (reminder.completed ? 'documentReminders.reopen' : 'documentReminders.complete') | t }}
+                {{
+                  (reminder.completed ? 'documentReminders.reopen' : 'documentReminders.complete')
+                    | t
+                }}
               </button>
               <button
                 type="button"

@@ -368,7 +368,9 @@ export class DocumentMetadataEditorComponent {
   }
 
   suggestedLinkDocumentName(link: SuggestedDocumentLink): string {
-    return link.targetTitle?.trim() || link.targetOriginalFilename?.trim() || link.targetDocumentUuid;
+    return (
+      link.targetTitle?.trim() || link.targetOriginalFilename?.trim() || link.targetDocumentUuid
+    );
   }
 
   suggestedTypeName(uuid: string | null): string {
@@ -416,7 +418,9 @@ export class DocumentMetadataEditorComponent {
     try {
       let existingLinks = await this.documentLinks.list(this.documentUuid());
       for (const link of acceptedLinks) {
-        if (existingLinks.some((existing) => existing.linkedDocument.uuid === link.targetDocumentUuid)) {
+        if (
+          existingLinks.some((existing) => existing.linkedDocument.uuid === link.targetDocumentUuid)
+        ) {
           continue;
         }
         existingLinks = await this.documentLinks.create(this.documentUuid(), {

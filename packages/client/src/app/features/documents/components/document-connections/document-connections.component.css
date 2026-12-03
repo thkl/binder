@@ -5,7 +5,7 @@
   --text-secondary: var(--color-text-muted);
   --text-tertiary: var(--color-text-muted);
   --accent: var(--color-accent);
-  --danger: var(--color-danger, #b42318);
+  --danger: var(--color-danger);
   display: block;
   height: 100%;
   overflow: auto;
@@ -24,8 +24,8 @@
   padding: clamp(1rem, 2vw, 1.5rem);
   border: 1px solid var(--border);
   border-radius: 1rem;
-  background: var(--surface-raised, var(--surface));
-  box-shadow: var(--shadow-sm, 0 8px 24px rgb(20 30 55 / 6%));
+  background: var(--color-surface-raised, var(--surface));
+  box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--color-overlay) 12%, transparent);
 }
 
 .connections-heading h2 {
@@ -150,7 +150,7 @@
 
 .connection-copy a {
   overflow-wrap: anywhere;
-  color: var(--color-accent, #315bd6);
+  color: var(--color-accent);
   text-decoration: none;
 }
 
@@ -171,7 +171,7 @@
 }
 
 .quiet-danger {
-  color: var(--danger, #b42318);
+  color: var(--danger);
 }
 
 .completed .connection-copy strong,
@@ -181,11 +181,11 @@
 }
 
 .overdue {
-  border-color: color-mix(in srgb, var(--danger, #b42318) 35%, var(--border)) !important;
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border)) !important;
 }
 
 .overdue-label {
-  color: var(--danger, #b42318) !important;
+  color: var(--danger) !important;
   font-weight: 700;
 }
 
@@ -206,10 +206,10 @@
 .connections-error {
   margin: 0;
   padding: 0.75rem 0.9rem;
-  border: 1px solid color-mix(in srgb, var(--danger, #b42318) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   border-radius: 0.7rem;
-  background: color-mix(in srgb, var(--danger, #b42318) 7%, var(--surface));
-  color: var(--danger, #b42318);
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+  color: var(--danger);
 }
 
 @media (max-width: 640px) {

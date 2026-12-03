@@ -22,9 +22,7 @@ export class DocumentLinksService {
     await this.requireOwnedDocument(ownerUuid, documentUuid);
     const links = await this.links.findForDocument(ownerUuid, documentUuid);
     const linkedUuids = links.map((link) =>
-      link.sourceDocumentUuid === documentUuid
-        ? link.targetDocumentUuid
-        : link.sourceDocumentUuid,
+      link.sourceDocumentUuid === documentUuid ? link.targetDocumentUuid : link.sourceDocumentUuid,
     );
     const documents = await this.documents.findOwnedByUuids(ownerUuid, linkedUuids);
     const documentsByUuid = new Map(documents.map((document) => [document.uuid, document]));
@@ -63,11 +61,7 @@ export class DocumentLinksService {
           : link.sourceDocumentUuid,
       ),
     );
-    const candidates = await this.documents.findOwnedLinkCandidates(
-      ownerUuid,
-      documentUuid,
-      query,
-    );
+    const candidates = await this.documents.findOwnedLinkCandidates(ownerUuid, documentUuid, query);
     return DocumentLinkCandidatesResponseSchema.parse({
       items: candidates
         .filter((document) => !alreadyLinked.has(document.uuid))

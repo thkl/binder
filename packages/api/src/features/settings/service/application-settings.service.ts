@@ -124,11 +124,7 @@ export class ApplicationSettingsService {
 
       for (const setting of settingData) {
         let value = setting.isEncrypted ? SECRET_STRIPPED_VALUE : setting.value;
-        if (
-          setting.isEncrypted &&
-          setting.key.startsWith('logging.http.') &&
-          setting.valueIv
-        ) {
+        if (setting.isEncrypted && setting.key.startsWith('logging.http.') && setting.valueIv) {
           try {
             if (!this.encryptionService.decrypt(setting.value, setting.valueIv).trim()) value = '';
           } catch {

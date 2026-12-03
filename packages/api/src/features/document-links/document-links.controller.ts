@@ -1,17 +1,5 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
-import {
-  CreateDocumentLinkInputSchema,
-  DocumentLinkCandidatesQuerySchema,
-} from '@binder/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { CreateDocumentLinkInputSchema, DocumentLinkCandidatesQuerySchema } from '@binder/common';
 import { AuthenticationGuard } from '../authentication/guards/authentication.guard';
 import { CurrentUser, ScopedUser } from '../authentication/decorators/current-user.decorator';
 import { DocumentLinksService } from './document-links.service';

@@ -139,12 +139,8 @@ export class DocumentAuditService {
         ? { relatedDocumentUuid: details.relatedDocumentUuid }
         : {}),
       ...(typeof details.linkUuid === 'string' ? { linkUuid: details.linkUuid } : {}),
-      ...(typeof details.relationship === 'string'
-        ? { relationship: details.relationship }
-        : {}),
-      ...(typeof details.reminderUuid === 'string'
-        ? { reminderUuid: details.reminderUuid }
-        : {}),
+      ...(typeof details.relationship === 'string' ? { relationship: details.relationship } : {}),
+      ...(typeof details.reminderUuid === 'string' ? { reminderUuid: details.reminderUuid } : {}),
       ...(typeof details.reminderDate === 'string' ? { reminderDate: details.reminderDate } : {}),
       ...(typeof details.reminderTitle === 'string'
         ? { reminderTitle: details.reminderTitle.slice(0, 160) }

@@ -84,7 +84,7 @@
 }
 
 .home-reminder-list li.overdue {
-  border-color: var(--color-danger, #b42318);
+  border-color: var(--color-danger);
 }
 
 .home-reminder-list a {

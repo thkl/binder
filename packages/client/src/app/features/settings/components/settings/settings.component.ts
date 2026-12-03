@@ -168,10 +168,7 @@ export class SettingsComponent implements OnInit {
       const authType = values[authTypeKey];
       if (item.key === `${loggingPrefix}.url`) return enabled;
       if (item.key === `${loggingPrefix}.token`) return enabled && authType === 'token';
-      if (
-        item.key === `${loggingPrefix}.username` ||
-        item.key === `${loggingPrefix}.password`
-      ) {
+      if (item.key === `${loggingPrefix}.username` || item.key === `${loggingPrefix}.password`) {
         return enabled && authType === 'basic';
       }
     }

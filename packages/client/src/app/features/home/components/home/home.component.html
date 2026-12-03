@@ -302,7 +302,9 @@
         @for (reminder of reminders.items().slice(0, 5); track reminder.uuid) {
           <li [class.overdue]="reminderOverdue(reminder.reminderDate)">
             <a href="" (click)="openReminderDocument($event, reminder.documentUuid)">
-              <span class="home-reminder-date">{{ formatReminderDate(reminder.reminderDate) }}</span>
+              <span class="home-reminder-date">{{
+                formatReminderDate(reminder.reminderDate)
+              }}</span>
               <strong>{{ reminder.title }}</strong>
               <small>{{ reminder.documentTitle || reminder.originalFilename }}</small>
               @if (reminderOverdue(reminder.reminderDate)) {
