@@ -135,7 +135,26 @@ export class DropboxFileProvider extends FileProvider {
    */
   async deleteFile(remotePath: string): Promise<void> {
     const accessToken = await this.accessToken();
-    await this.request('files/delete_v2', accessToken, undefined, { path: remotePath });
+    const response = await fetch(`${DROPBOX_API_URL}/files/delete_v2`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ path: remotePath }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (response.ok) return;
+
+    const details = await response.text();
+    if (response.status === 409 && this.missingPath(details)) return;
+
+    const missingScope = this.missingScope(details);
+    throw new Error(
+      missingScope
+        ? `Dropbox authorization is missing the ${missingScope} scope. Enable it in the Dropbox App Console and reconnect Dropbox.`
+        : `Dropbox delete operation failed with HTTP ${response.status}: ${details.slice(0, 500)}`,
+    );
   }
 
   /**
@@ -253,6 +272,34 @@ export class DropboxFileProvider extends FileProvider {
         : null;
     } catch {
       return null;
+    }
+  }
+
+  private missingPath(details: string): boolean {
+    try {
+      const parsed = JSON.parse(details) as {
+        error_summary?: string;
+        error?: {
+          '.tag'?: string;
+          path_lookup?: { '.tag'?: string };
+          path?: { '.tag'?: string };
+        };
+      };
+      if (
+        parsed.error?.['.tag'] === 'path_lookup' &&
+        parsed.error.path_lookup?.['.tag'] === 'not_found'
+      ) {
+        return true;
+      }
+      if (
+        parsed.error?.['.tag'] === 'path' &&
+        parsed.error.path?.['.tag'] === 'not_found'
+      ) {
+        return true;
+      }
+      return parsed.error_summary?.startsWith('path_lookup/not_found') === true;
+    } catch {
+      return false;
     }
   }
 }

@@ -168,7 +168,8 @@ export function configureHttpLogTransport(settings: HttpLogTransportSettings): v
   const nextTransport = options
     ? new transports.Http({
         ...options,
-        level: logLevel,
+        // Forward every Winston level even when local console/file output is filtered.
+        level: 'silly',
         format: format.combine(
           format.errors({ stack: true }),
           format.splat(),

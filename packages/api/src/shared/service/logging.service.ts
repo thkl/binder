@@ -244,7 +244,8 @@ export class LoggingService {
     const nextTransport = options
       ? new winston.transports.Http({
           ...options,
-          level: this.loggerInstance.level,
+          // Forward every Winston level even when local console/file output is filtered.
+          level: 'silly',
           format: winston.format.combine(
             winston.format.errors({ stack: true }),
             winston.format.splat(),
