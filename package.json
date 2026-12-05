@@ -1,7 +1,6 @@
 {
   "name": "binder",
   "private": true,
-  "packageManager": "pnpm@12.18.0",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -26,7 +25,7 @@
     "doupdates": "npx npm-check-updates --target minor --removeRange -u"
   },
   "devDependencies": {
-    "prettier": "3.10.0",
+    "prettier": "3.10.2",
     "typescript": "6.0.3"
   }
 }

@@ -291,10 +291,7 @@ export class DropboxFileProvider extends FileProvider {
       ) {
         return true;
       }
-      if (
-        parsed.error?.['.tag'] === 'path' &&
-        parsed.error.path?.['.tag'] === 'not_found'
-      ) {
+      if (parsed.error?.['.tag'] === 'path' && parsed.error.path?.['.tag'] === 'not_found') {
         return true;
       }
       return parsed.error_summary?.startsWith('path_lookup/not_found') === true;

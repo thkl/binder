@@ -17,14 +17,14 @@
   "dependencies": {
     "@binder/common": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
-    "@nestjs/common": "12.4.2",
+    "@nestjs/common": "12.6.3",
     "@nestjs/config": "12.1.1",
-    "@nestjs/core": "12.4.2",
-    "@nestjs/event-emitter": "12.0.2",
-    "@nestjs/platform-express": "12.4.2",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/event-emitter": "12.0.3",
+    "@nestjs/platform-express": "12.6.3",
     "@nestjs/sequelize": "12.0.1",
     "@nestjs/serve-static": "12.1.1",
-    "@nestjs/throttler": "6.7.1",
+    "@nestjs/throttler": "6.8.0",
     "archiver": "8.0.0",
     "argon2": "0.45.2",
     "class-transformer": "0.5.1",
@@ -35,8 +35,8 @@
     "express-session": "1.19.0",
     "mupdf": "1.28.6",
     "nest-winston": "2.0.0",
-    "nodemailer": "10.5.0",
-    "openid-client": "6.8.9",
+    "nodemailer": "10.6.3",
+    "openid-client": "6.9.1",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
@@ -48,15 +48,15 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@nestjs/cli": "12.0.12",
+    "@nestjs/cli": "12.0.15",
     "@types/archiver": "8.0.0",
     "@types/express": "5.0.6",
     "@types/express-session": "1.19.0",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "@types/yauzl": "^3.4.0",
-    "@vitest/coverage-v8": "5.1.0",
+    "@vitest/coverage-v8": "5.1.2",
     "typescript": "6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }
