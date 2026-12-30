@@ -33,7 +33,6 @@ export class AuthenticationController {
     private readonly nativeSSOAuthCodes: NativeSSOAuthCodeStore,
   ) {}
 
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Get('active')
   async isActive() {
     const isActive = await this.ssoAuthenticationService.isActive();
