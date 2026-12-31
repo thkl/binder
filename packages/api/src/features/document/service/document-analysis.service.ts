@@ -489,9 +489,7 @@ export class DocumentAnalysisService {
 
       if (call.name === 'read_binder_document') {
         const documentUuid =
-          typeof argumentsValue.documentUuid === 'string'
-            ? argumentsValue.documentUuid.trim()
-            : '';
+          typeof argumentsValue.documentUuid === 'string' ? argumentsValue.documentUuid.trim() : '';
         if (!isUuid(documentUuid)) return { error: 'A valid Binder document UUID is required.' };
 
         const [document, extracted] = await Promise.all([
