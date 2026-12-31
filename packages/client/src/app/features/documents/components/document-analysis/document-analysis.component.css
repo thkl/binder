@@ -120,13 +120,12 @@ h3 {
   border: 1px solid var(--color-text);
   border-radius: 0.75rem 0.75rem 0.75rem 0.2rem;
   padding: 0.65rem 0.75rem;
-  background: var(--color-text);
 }
 
 .analysis-message.user-message {
   justify-self: end;
   border-radius: 0.75rem 0.75rem 0.2rem 0.75rem;
-  background: var(--color-accent);
+  border: 1px solid var(--color-accent);
 }
 
 .message-role {
