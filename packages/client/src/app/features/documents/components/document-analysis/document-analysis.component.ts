@@ -1,8 +1,46 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { marked, Renderer } from 'marked';
 import type { Document, DocumentAnalysisMessage } from '@binder/common';
 import { TranslatePipe } from '../../../../common/i18n/i18n.service';
 import { DocumentAnalysisService } from '../../services/document-analysis.service';
+
+const markdownRenderer = new Renderer();
+markdownRenderer.html = ({ text }) => escapeHtml(text);
+
+function renderMarkdown(text: string): string {
+  return marked.parse(text, {
+    async: false,
+    breaks: true,
+    gfm: true,
+    renderer: markdownRenderer,
+  });
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    switch (character) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      default:
+        return '&#39;';
+    }
+  });
+}
 
 @Component({
   selector: 'binder-document-analysis',
@@ -18,6 +56,12 @@ export class DocumentAnalysisComponent {
 
   readonly analysis = inject(DocumentAnalysisService);
   readonly messages = signal<DocumentAnalysisMessage[]>([]);
+  readonly messageViews = computed(() =>
+    this.messages().map((message) => ({
+      message,
+      markdownHtml: message.role === 'assistant' ? renderMarkdown(message.text) : null,
+    })),
+  );
   readonly prompt = signal('');
   readonly sessionUuid = signal<string | null>(null);
   readonly fileExpiresAt = signal<string | null>(null);

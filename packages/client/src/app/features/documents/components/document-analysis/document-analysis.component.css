@@ -138,11 +138,116 @@ h3 {
   text-transform: uppercase;
 }
 
-.analysis-message p {
+.analysis-message .message-content {
+  margin: 0;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   color: var(--color-text);
   font-size: 0.76rem;
   line-height: 1.5;
+}
+
+.markdown-content {
+  white-space: normal;
+}
+
+.markdown-content > :first-child {
+  margin-top: 0;
+}
+
+.markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content p,
+.markdown-content ul,
+.markdown-content ol,
+.markdown-content blockquote,
+.markdown-content pre,
+.markdown-content table,
+.markdown-content hr {
+  margin: 0.55rem 0;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4,
+.markdown-content h5,
+.markdown-content h6 {
+  margin: 0.8rem 0 0.35rem;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  padding-inline-start: 1.35rem;
+}
+
+.markdown-content li + li {
+  margin-top: 0.2rem;
+}
+
+.markdown-content a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+}
+
+.markdown-content blockquote {
+  border-inline-start: 3px solid var(--color-border);
+  padding-inline-start: 0.65rem;
+  color: var(--color-text);
+}
+
+.markdown-content code {
+  border-radius: 0.25rem;
+  padding: 0.08rem 0.25rem;
+  background: var(--color-bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+}
+
+.markdown-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 0.45rem;
+  padding: 0.65rem;
+  background: var(--color-bg);
+}
+
+.markdown-content pre code {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 0.7rem;
+  white-space: pre;
+}
+
+.markdown-content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.markdown-content th,
+.markdown-content td {
+  border: 1px solid var(--color-border);
+  padding: 0.3rem 0.45rem;
+  text-align: start;
+  vertical-align: top;
+}
+
+.markdown-content th {
+  background: var(--color-bg);
+}
+
+.markdown-content hr {
+  border: 0;
+  border-top: 1px solid var(--color-border);
 }
 
 .analysis-error {

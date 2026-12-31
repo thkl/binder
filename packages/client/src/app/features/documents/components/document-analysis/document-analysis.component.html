@@ -29,12 +29,19 @@
     @if (messages().length === 0) {
       <p class="analysis-empty">{{ 'analysis.empty' | t }}</p>
     } @else {
-      @for (message of messages(); track $index) {
-        <article class="analysis-message" [class.user-message]="message.role === 'user'">
+      @for (view of messageViews(); track $index) {
+        <article
+          class="analysis-message"
+          [class.user-message]="view.message.role === 'user'"
+        >
           <span class="message-role">
-            {{ message.role === 'user' ? ('analysis.you' | t) : ('analysis.binder' | t) }}
+            {{ view.message.role === 'user' ? ('analysis.you' | t) : ('analysis.binder' | t) }}
           </span>
-          <p>{{ message.text }}</p>
+          @if (view.message.role === 'assistant') {
+            <div class="message-content markdown-content" [innerHTML]="view.markdownHtml"></div>
+          } @else {
+            <p class="message-content">{{ view.message.text }}</p>
+          }
         </article>
       }
     }

@@ -19,6 +19,7 @@
     "@angular/platform-browser": "22.3.2",
     "@angular/router": "22.3.2",
     "@binder/common": "workspace:*",
+    "marked": "^18.4.5",
     "rxjs": "7.8.2",
     "zod": "4.6.7",
     "zone.js": "0.16.3"
